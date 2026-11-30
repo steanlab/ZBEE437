@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZBee437 Web Flasher (Hanshow Nebular Pro 437Q-N)</title>
+<style>
+:root{--bg:#f4f5f7;--fg:#1c1f24;--card:#fff;--bd:#d5d9e0;--acc:#2563eb;--mut:#6b7280;--ok:#15803d;--warn:#b91c1c;--log:#0f172a;--logfg:#d1fae5}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--card:#1e2126;--bd:#343a43;--acc:#60a5fa;--mut:#9aa3af;--ok:#4ade80;--warn:#f87171;--log:#0b0d10;--logfg:#a7f3d0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif;padding:16px}
+main{max-width:860px;margin:0 auto}
+h1{font-size:21px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 10px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tab{padding:12px;border:2px solid var(--bd);border-radius:10px;cursor:pointer;background:var(--card);text-align:left}
+.tab.active{border-color:var(--acc);background:rgba(37,99,235,.07)}
+.tab strong{display:block;font-size:15px;margin-bottom:2px}
+.tab small{color:var(--mut)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
+button,select,input[type=number]{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button{cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.danger{border-color:var(--warn);color:var(--warn)}
+button:disabled{opacity:.45;cursor:default}
+progress{width:100%;height:12px}
+.banner{padding:10px 12px;border-radius:8px;border:1px solid var(--warn);background:rgba(185,28,28,.1);font-size:13px;margin-bottom:12px}
+.info{padding:10px 12px;border-radius:8px;border:1px solid var(--acc);background:rgba(37,99,235,.08);font-size:13px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+td,th{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left}
+.ok{color:var(--ok);font-weight:600}
+.bad{color:var(--warn);font-weight:600}
+small,label{color:var(--mut);font-size:13px}
+a{color:var(--acc)}
+.dl{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--ok);color:#fff;text-decoration:none;font-size:13px;font-weight:600}
+#log{background:var(--log);color:var(--logfg);font:12.5px/1.35 ui-monospace,Menlo,Consolas,monospace;height:280px;overflow:auto;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+<main>
+  <h1>ZBee437 Web Flasher — Hanshow Nebular Pro 437Q-N</h1>
+
+  <div id="compatBanner" class="banner" hidden>
+    Open this page in desktop <strong>Chrome or Microsoft Edge</strong> over <strong>HTTPS</strong> (GitHub Pages) or <code>http://localhost</code>. WebUSB/WebSerial will not work from <code>file://</code>.
+  </div>
+
+  <div class="banner">
+    <strong>Mandatory 437Q-N Safety Rules:</strong>
+    1) <b>Disconnect/desolder the battery</b> before connecting wires; power the tag ONLY from programmer <b>3.3 V</b> (never 5 V!).
+    2) Never connect to display test pads (<code>VGH/VGL/VSH*</code>) — wire only to MCU pads <code>NRST / SWS / VCC / GND</code>.
+    3) This tool hard-blocks writes &ge; <code>0x76000</code> and never runs Chip Erase (<code>0x60</code>), protecting your panel waveform block (<code>0x78000..0x7AFFF</code>) and MAC/factory data.
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabRp">
+      <strong>1. RP2040-Zero / Pico (Bridge v1.6) — Recommended</strong>
+      <small>Full 512 KiB backup, waveform CRC check, and verified flashing</small>
+    </button>
+    <button class="tab" id="tabUart">
+      <strong>2. USB-UART Adapter (CH340 / CP2102 / FT232)</strong>
+      <small>Direct WebSerial TX-to-SWS flashing (if you already have a backup)</small>
+    </button>
+  </div>
+
+  <!-- Common Firmware File Card -->
+  <div class="card">
+    <h2>Firmware Binary (.bin, max 184 KiB / 0x2E000)</h2>
+    <div class="row">
+      <input type="file" id="fwFile" accept=".bin">
+      <span id="fwStatus"><small>Select ZBee437.bin from Releases</small></span>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="chkNonZBee"> Allow non-ZBee437 Telink binary (e.g. stock/badge437 restore &le; 184 KiB)</label>
+    </div>
+  </div>
+
+  <!-- ==================== MODE 1: RP2040 BRIDGE v1.6 ==================== -->
+  <div id="paneRp">
+    <div class="card">
+      <h2>Step 1: Prepare RP2040-Zero &amp; Wire Tag</h2>
+      <div class="info">
+        Need the bridge firmware? Download <b>RP2040 bridge v1.6 UF2</b> from
+        <a href="https://gerard780.github.io/hanshow-rp2040-programmer/tools/" target="_blank" rel="noopener">gerard780 tools page</a>
+        or <a href="https://github.com/gerard780/hanshow-rp2040-programmer/releases" target="_blank" rel="noopener">GitHub Releases</a>.
+        Hold <code>BOOTSEL</code> on RP2040-Zero, plug USB, and copy the <code>.uf2</code> file onto <code>RPI-RP2</code>.
+      </div>
+      <table>
+        <thead><tr><th>RP2040-Zero Pin</th><th>Connection</th><th>437Q-N Tag Pad (MCU Side)</th></tr></thead>
+        <tbody>
+          <tr><td><code>GP0</code></td><td>through <b>1 k&Omega; resistor</b></td><td><code>SWS</code></td></tr>
+          <tr><td><code>GP1</code></td><td>directly</td><td><code>SWS</code> (tag side of resistor)</td></tr>
+          <tr><td><code>GP2</code></td><td>directly</td><td><code>NRST</code></td></tr>
+          <tr><td><code>3V3</code></td><td>directly (never 5V!)</td><td><code>VCC</code> (battery disconnected!)</td></tr>
+          <tr><td><code>GND</code></td><td>directly</td><td><code>GND</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Step 2: Connect RP2040 Bridge</h2>
+      <div class="row">
+        <button id="rpUsb" class="pri">1. Choose RP2040 (USB)</button>
+        <button id="rpSer" disabled>2. Choose SWS Port (if00)</button>
+        <button id="rpDisc" disabled>Disconnect</button>
+        <span id="rpConnSt"><small>not connected</small></span>
+      </div>
+      <div class="row">
+        <label>Baud:</label>
+        <select id="rpBaud">
+          <option value="921600" selected>921600 (safe write)</option>
+          <option value="1500000">1500000 (fast write)</option>
+          <option value="460800">460800 (slow)</option>
+          <option value="2000000">2000000 (read-only backup)</option>
+        </select>
+        <label>Activation (ms):</label>
+        <input type="number" id="rpAct" value="3000" min="100" max="10000" step="100" style="width:90px">
+        <label><input type="checkbox" id="rpReset" checked> Pulse GP2 NRST</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Step 3: Backup &amp; Flash (Verified)</h2>
+      <div class="row">
+        <label><input type="checkbox" id="rpWipeNv" checked> Clear old Zigbee NV / stale slots (recommended for fresh pairing; keeps <code>0x76000..0x7FFFF</code> untouched)</label>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="rpConfirm"> I confirm battery is disconnected and I want to flash this 437Q-N tag</label>
+      </div>
+      <div class="row">
+        <button id="rpDump" disabled>1. Backup &amp; Verify 512 KiB Only</button>
+        <button id="rpCheck" disabled>2. Dry Run (Backup + Plan)</button>
+        <button id="rpFlash" class="pri" disabled>3. Backup + Flash ZBee437</button>
+        <button id="rpCancel" class="danger" disabled>Cancel</button>
+      </div>
+      <progress id="rpProg" max="100" value="0"></progress>
+      <div class="row" style="margin-top:6px"><span id="rpOpSt"><small>Idle</small></span></div>
+      <div id="rpDownloads" class="row" hidden></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODE 2: USB-UART ADAPTER ==================== -->
+  <div id="paneUart" hidden>
+    <div class="card">
+      <h2>USB-UART Wiring (3.3 V Adapter Only!)</h2>
+      <div class="info">
+        Wire: Adapter <b>TX &rarr; 470&Omega;&ndash;1k&Omega; &rarr; SWS</b>, <b>DTR &rarr; NRST</b>, <b>3V3 &rarr; VCC</b> (no battery!), <b>GND &rarr; GND</b>.
+        <br><b>Important:</b> TX-only WebSerial cannot download a backup. If your tag still has factory firmware and no backup yet, either tie <b>RX &rarr; SWS</b> (tag side) and dump 512 KiB with <a href="https://github.com/pvvx/TlsrComSwireWriter" target="_blank" rel="noopener">pvvx TlsrComSwireWriter</a> first, or use the RP2040 tab.
+      </div>
+      <div class="row">
+        <button id="uartOpen" class="pri">Open Serial Port</button>
+        <label>Baud:</label>
+        <select id="uartBaud">
+          <option value="460800">460800 (safe)</option>
+          <option value="921600" selected>921600 (fast)</option>
+          <option value="1500000">1500000</option>
+        </select>
+        <label>Activation:</label>
+        <select id="uartAct">
+          <option value="500">0.5 s</option>
+          <option value="2000">2 s</option>
+          <option value="3000" selected>3 s</option>
+          <option value="6000">6 s</option>
+        </select>
+        <span id="uartSt"><small>closed</small></span>
+      </div>
+      <div class="row">
+        <button id="uartFlash" class="pri" disabled>Flash Firmware (0x00000..len)</button>
+        <button id="uartUnlock" disabled>Unlock SR1+SR2</button>
+        <button id="uartWipeNv" class="danger" disabled>Wipe Zigbee NV (safe)</button>
+        <button id="uartReset" disabled>Soft Reset</button>
+      </div>
+      <progress id="uartProg" max="100" value="0"></progress>
+      <div class="row" style="margin-top:6px"><span id="uartOpSt"><small>Idle</small></span></div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <h2>Activity Log</h2>
+    <div id="log"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="bClr">Clear</button>
+      <button id="bSaveLog">Save Log</button>
+    </div>
+  </div>
+</main>
+
+<script src="flasher-sws.js"></script>
+<script src="flasher-437.js"></script>
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const {SerialIO, USBBridge, RP2040Reader, capture, hex, defaultBaud} = FirmwareDump;
+  const {LIMIT, inspect437Tag, validateBinary, installZBee437, digest} = FirmwareFlash437;
+
+  let fwRaw = null, fwOk = false, busy = false;
+  let bridge = null, io = null, usbLabel = "", serLabel = "", rpCtrl = null, dlUrls = [];
+  let uPort = null, uWriter = null;
+
+  if (!isSecureContext || !navigator.serial) $("compatBanner").hidden = false;
+
+  function log(msg) {
+    const el = $("log");
+    el.textContent += `[${new Date().toTimeString().slice(0, 8)}] ${msg}\n`;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function clearDl() {
+    dlUrls.forEach(u => URL.revokeObjectURL(u));
+    dlUrls = [];
+    $("rpDownloads").innerHTML = "";
+    $("rpDownloads").hidden = true;
+  }
+
+  function addDownload(bytes, name, label) {
+    const url = URL.createObjectURL(new Blob([bytes], {type: "application/octet-stream"}));
+    dlUrls.push(url);
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.className = "dl"; a.textContent = label;
+    $("rpDownloads").appendChild(a);
+    $("rpDownloads").hidden = false;
+  }
+
+  function render() {
+    const rpReady = !!(bridge && io);
+    $("rpUsb").disabled = busy || !!bridge || !navigator.usb;
+    $("rpBaud").disabled = busy || !!io;
+    $("rpSer").disabled = busy || !bridge || !!io;
+    $("rpDisc").disabled = busy || (!bridge && !io);
+    $("rpDump").disabled = busy || !rpReady;
+    $("rpCheck").disabled = busy || !rpReady || !fwOk;
+    $("rpFlash").disabled = busy || !rpReady || !fwOk || !$("rpConfirm").checked;
+    $("rpCancel").disabled = !rpCtrl || rpCtrl.signal.aborted;
+    $("rpConnSt").textContent = [usbLabel, serLabel].filter(Boolean).join(" · ") || "not connected";
+
+    const uOpen = !!(uPort && uWriter);
+    $("uartOpen").textContent = uOpen ? "Close Port" : "Open Serial Port";
+    $("uartOpen").disabled = busy;
+    $("uartUnlock").disabled = !uOpen || busy;
+    $("uartWipeNv").disabled = !uOpen || busy;
+    $("uartReset").disabled = !uOpen || busy;
+    $("uartFlash").disabled = !uOpen || !fwOk || busy;
+  }
+
+  // Tabs
+  $("tabRp").onclick = () => {
+    $("tabRp").classList.add("active"); $("tabUart").classList.remove("active");
+    $("paneRp").hidden = false; $("paneUart").hidden = true;
+  };
+  $("tabUart").onclick = () => {
+    $("tabUart").classList.add("active"); $("tabRp").classList.remove("active");
+    $("paneUart").hidden = false; $("paneRp").hidden = true;
+  };
+
+  // Firmware validation
+  async function loadFwFile() {
+    const f = $("fwFile").files[0];
+    fwRaw = null; fwOk = false;
+    if (!f) { $("fwStatus").innerHTML = "<small>Select ZBee437.bin</small>"; render(); return; }
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      const res = await validateBinary(buf, {allowNonZBee437: $("chkNonZBee").checked});
+      fwRaw = buf; fwOk = true;
+      $("fwStatus").innerHTML = `<span class="ok">Valid: ${res.firmwareBytes.toLocaleString()} B (${res.isZBee437 ? "ZBee437" : "override"}) · SHA256 ${res.firmwareSha256.slice(0, 12)}...</span>`;
+      log(`Firmware loaded: ${f.name} (${res.firmwareBytes} B)`);
+    } catch (e) {
+      $("fwStatus").innerHTML = `<span class="bad">${e.message}</span>`;
+      log(`Firmware rejected: ${e.message}`);
+    }
+    render();
+  }
+  $("fwFile").onchange = loadFwFile;
+  $("chkNonZBee").onchange = loadFwFile;
+  $("rpConfirm").onchange = render;
+
+  // ==================== RP2040 MODE ====================
+  async function rpDisconnect() {
+    if (io) { try { await io.close(); } catch (e) { log(e.message); } io = null; serLabel = ""; }
+    if (bridge) { try { await bridge.close(); } catch (e) { log(e.message); } bridge = null; usbLabel = ""; }
+    render();
+  }
+
+  $("rpUsb").onclick = async () => {
+    busy = true; render();
+    try {
+      const dev = await navigator.usb.requestDevice({filters: [{vendorId: 0xcafe, productId: 0x4012}]});
+      bridge = new USBBridge(dev);
+      const info = await bridge.open();
+      $("rpBaud").value = String(defaultBaud(info.version));
+      usbLabel = `RP2040 v${info.version}`;
+      log(`Connected ${usbLabel}. Next: click "Choose SWS Port (if00)".`);
+    } catch (e) {
+      log("USB error: " + e.message);
+      await rpDisconnect();
+    } finally { busy = false; render(); }
+  };
+
+  $("rpSer").onclick = async () => {
+    busy = true; render();
+    try {
+      const port = await navigator.serial.requestPort({filters: [{usbVendorId: 0xcafe, usbProductId: 0x4012}]});
+      const baud = Number($("rpBaud").value);
+      await port.open({baudRate: baud, dataBits: 8, stopBits: 1, parity: "none", flowControl: "none", bufferSize: 8192});
+      await port.setSignals({dataTerminalReady: true, requestToSend: false});
+      io = new SerialIO(port);
+      serLabel = `SWS @ ${baud}`;
+      log(`SWS port opened @ ${baud} baud.`);
+    } catch (e) {
+      log("Serial error: " + e.message);
+      await rpDisconnect();
+    } finally { busy = false; render(); }
+  };
+
+  $("rpDisc").onclick = async () => { busy = true; render(); await rpDisconnect(); busy = false; render(); };
+  $("rpCancel").onclick = () => { rpCtrl?.abort(); };
+
+  function rpProgUpdate(p) {
+    $("rpProg").max = p.total;
+    $("rpProg").value = p.done;
+    $("rpOpSt").textContent = `${p.phase}: ${Math.round(p.done * 100 / p.total)}%`;
+  }
+
+  $("rpDump").onclick = async () => {
+    busy = true; rpCtrl = new AbortController(); clearDl(); render();
+    try {
+      const baud = Number($("rpBaud").value);
+      const res = await capture(new RP2040Reader(io, bridge, log, baud), {
+        signal: rpCtrl.signal,
+        activationMs: Number($("rpAct").value),
+        pulseReset: $("rpReset").checked,
+        fullVerify: true,
+        progress: rpProgUpdate,
+      });
+      const info = inspect437Tag(res.data);
+      const sha = await digest(res.data);
+      log(`Backup SHA-256: ${sha}`);
+      log(`437Q-N check: ${info.is437 ? "OK (Rev " + info.rev + ")" : "NOT 437Q-N!"} · Waveform 0x78000: ${info.wfOk ? "OK" : "BAD CRC!"}`);
+      $("rpOpSt").innerHTML = `<span class="${info.wfOk ? "ok" : "bad"}">Backup ready! Tag: ${info.is437 ? "437Q-N Rev " + info.rev : "Non-437"} · Waveform: ${info.wfOk ? "OK" : "BAD CRC"}</span>`;
+      addDownload(res.data, `backup-437-${res.metadata.jedecId}-${sha.slice(0, 8)}.bin`, "Download 512 KiB Backup (.bin)");
+    } catch (e) {
+      log("Backup failed: " + e.message);
+      $("rpOpSt").innerHTML = `<span class="bad">${e.message}</span>`;
+    } finally {
+      await rpDisconnect();
+      rpCtrl = null; busy = false; render();
+    }
+  };
+
+  async function runRpFlash(apply) {
+    busy = true; rpCtrl = new AbortController(); clearDl(); render();
+    try {
+      const baud = Number($("rpBaud").value);
+      const res = await installZBee437(new RP2040Reader(io, bridge, log, baud), fwRaw, {
+        signal: rpCtrl.signal,
+        activationMs: Number($("rpAct").value),
+        pulseReset: $("rpReset").checked,
+        apply,
+        wipeNv: $("rpWipeNv").checked,
+        allowNonZBee437: $("chkNonZBee").checked,
+        progress: rpProgUpdate,
+        onLog: log,
+      });
+      const sha = await digest(res.backup);
+      addDownload(res.backup, `backup-437-${res.jedec}-${sha.slice(0, 8)}.bin`, "Download Same-Tag Backup (.bin)");
+      $("rpOpSt").innerHTML = `<span class="ok">${apply ? `Flashed & verified! (${res.writtenSectors} fw sectors, ${res.wipedNv} NV sectors cleared)` : "Dry run passed! Safe to flash."}</span>`;
+    } catch (e) {
+      log("Flash error: " + e.message);
+      $("rpOpSt").innerHTML = `<span class="bad">${e.message}</span>`;
+      if (e.backup) addDownload(e.backup, `emergency-backup-${Date.now()}.bin`, "Download Backup (.bin)");
+    } finally {
+      await rpDisconnect();
+      rpCtrl = null; busy = false; $("rpConfirm").checked = false; render();
+    }
+  }
+  $("rpCheck").onclick = () => runRpFlash(false);
+  $("rpFlash").onclick = () => runRpFlash(true);
+
+  // ==================== USB-UART MODE ====================
+  const delay = ms => new Promise(r => setTimeout(r, ms));
+  const swsWr = (addr, arr) => uWriter.write(FirmwareDump.writePacket(addr, arr));
+  async function uFifoWr(addr, arr) { await swsWr(0x00b3, [0x80]); await swsWr(addr, arr); await swsWr(0x00b3, [0x00]); }
+  async function uSpiCmd(arr) { await swsWr(0x0d, [0x00]); await uFifoWr(0x0c, arr); await swsWr(0x0d, [0x01]); }
+  async function uUnlock() {
+    for (const c of [[0x01, 0x00], [0x31, 0x00], [0x01, 0x00, 0x00]]) {
+      await uSpiCmd([0x06]); await uSpiCmd(c); await delay(30);
+    }
+  }
+  async function uEraseSector(addr) {
+    if (addr >= 0x76000) throw new Error("Refused erase >= 0x76000");
+    await uSpiCmd([0x06]);
+    await uSpiCmd([0x20, (addr >> 16) & 0xff, (addr >> 8) & 0xff, addr & 0xff]);
+    await delay(250);
+  }
+  async function uWritePage(addr, chunk) {
+    if (addr + chunk.length > LIMIT) throw new Error("Refused write > 0x2E000");
+    await uSpiCmd([0x06]);
+    const blk = new Uint8Array(4 + chunk.length);
+    blk[0] = 0x02; blk[1] = (addr >> 16) & 0xff; blk[2] = (addr >> 8) & 0xff; blk[3] = addr & 0xff;
+    blk.set(chunk, 4);
+    await uSpiCmd(blk);
+    await delay(8);
+  }
+  async function uActivate() {
+    const baud = Number($("uartBaud").value), atime = Number($("uartAct").value);
+    const stopPkt = FirmwareDump.writePacket(0x0602, [0x05]);
+    log("Pulsing DTR/RTS and activating SWire...");
+    await uPort.setSignals({dataTerminalReady: true, requestToSend: true});
+    await delay(100);
+    await uPort.setSignals({dataTerminalReady: false, requestToSend: false});
+    await swsWr(0x006f, [0x20]);
+    const t0 = performance.now();
+    while (performance.now() - t0 < atime) await uWriter.write(stopPkt);
+    const div = Math.max(2, Math.min(255, Math.round(48000000 / baud)));
+    await swsWr(0x00b2, [div]);
+    await uWriter.write(stopPkt);
+    await uSpiCmd([0xab]);
+    await delay(5);
+    log(`UART SWire active (div=${div} @ ${baud} baud).`);
+  }
+
+  $("uartOpen").onclick = async () => {
+    if (uPort) {
+      try { await uWriter.close(); } catch (_) {}
+      try { await uPort.close(); } catch (_) {}
+      uPort = null; uWriter = null; $("uartSt").innerHTML = "<small>closed</small>";
+      log("UART port closed."); render(); return;
+    }
+    try {
+      const baud = Number($("uartBaud").value);
+      uPort = await navigator.serial.requestPort();
+      await uPort.open({baudRate: baud, bufferSize: 256});
+      uWriter = uPort.writable.getWriter();
+      await uPort.setSignals({dataTerminalReady: false, requestToSend: false});
+      $("uartSt").innerHTML = `<span class="ok">open @ ${baud}</span>`;
+      log(`UART port opened @ ${baud} baud.`);
+    } catch (e) { uPort = null; uWriter = null; log("UART error: " + e.message); }
+    render();
+  };
+
+  async function runUart(fn) {
+    busy = true; render();
+    try { await fn(); }
+    catch (e) { log("UART ERROR: " + e.message); $("uartOpSt").innerHTML = `<span class="bad">${e.message}</span>`; }
+    finally { busy = false; render(); }
+  }
+
+  $("uartUnlock").onclick = () => runUart(async () => {
+    await uActivate(); await uUnlock();
+    $("uartOpSt").textContent = "Flash SR1+SR2 unlocked.";
+    log("UART: SR1+SR2 unlocked.");
+  });
+  $("uartReset").onclick = () => runUart(async () => {
+    await uActivate(); await swsWr(0x006f, [0x20]);
+    $("uartOpSt").textContent = "Soft reset sent.";
+  });
+  $("uartWipeNv").onclick = () => runUart(async () => {
+    if (!confirm("Erase Zigbee NV & stale slots (0x34000..0x41FFF and 0x70000..0x75FFF)? 0x78000..0x7FFFF stays untouched.")) return;
+    await uActivate(); await uUnlock();
+    const list = [];
+    for (let a = 0x34000; a < 0x42000; a += 4096) list.push(a);
+    for (let a = 0x70000; a < 0x76000; a += 4096) list.push(a);
+    $("uartProg").max = list.length;
+    for (let i = 0; i < list.length; i++) {
+      $("uartOpSt").textContent = `Erasing 0x${list[i].toString(16)}...`;
+      await uEraseSector(list[i]);
+      $("uartProg").value = i + 1;
+    }
+    await swsWr(0x006f, [0x20]);
+    $("uartOpSt").innerHTML = `<span class="ok">Safe NV wipe complete.</span>`;
+    log("UART: Safe NV wipe complete.");
+  });
+  $("uartFlash").onclick = () => runUart(async () => {
+    if (!fwRaw || fwRaw.length > LIMIT) return;
+    const t0 = performance.now();
+    await uActivate(); await uUnlock();
+    const total = fwRaw.length;
+    $("uartProg").max = total; $("uartProg").value = 0;
+    log(`UART: Flashing ${total} bytes...`);
+    for (let addr = 0; addr < total; addr += 256) {
+      if ((addr & 0x0fff) === 0) {
+        $("uartOpSt").textContent = `Erasing 0x${addr.toString(16)} (${Math.round(addr * 100 / total)}%)`;
+        await uEraseSector(addr);
+      }
+      const end = Math.min(addr + 256, total);
+      $("uartOpSt").textContent = `Writing 0x${addr.toString(16)} (${Math.round(end * 100 / total)}%)`;
+      await uWritePage(addr, fwRaw.subarray(addr, end));
+      $("uartProg").value = end;
+    }
+    await swsWr(0x006f, [0x20]);
+    const sec = ((performance.now() - t0) / 1000).toFixed(1);
+    $("uartOpSt").innerHTML = `<span class="ok">Done in ${sec} s! Reconnect battery to boot.</span>`;
+    log(`UART: Finished in ${sec} s.`);
+  });
+
+  $("bClr").onclick = () => { $("log").textContent = ""; };
+  $("bSaveLog").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([$("log").textContent], {type: "text/plain"}));
+    a.download = `zbee437-flasher-${Date.now()}.log`;
+    a.click();
+  };
+  render();
+})();
+</script>
+</body>
+</html>
