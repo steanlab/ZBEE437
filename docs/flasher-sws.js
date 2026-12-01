@@ -20,7 +20,7 @@
   }
   const stop = () => encode([0xff]);
   const baudRates = [460800, 921600, 1500000, 2000000];
-  function defaultBaud(version) { return ['1.4', '1.5', '1.6'].includes(version) ? 1500000 : 921600; }
+  function defaultBaud(version) { return 921600; }
   const header = (address, mode) => [0x5a, (address >> 16) & 255, (address >> 8) & 255, address & 255, mode];
   function writePacket(address, data) {
     const body = encode([...header(address, 0), ...data]);
