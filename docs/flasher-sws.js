@@ -346,8 +346,25 @@
       try { return await this.bridge.block(count, signal); }
       finally { await this.io.send(stop()); }
     }
-    readFlash(address, count, signal) {
-      return this.spiRead([3, (address >> 16) & 255, (address >> 8) & 255, address & 255], count, signal, this.blockRead.bind(this));
+    async readFlash(address, count, signal) {
+      let lastError;
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        try {
+          return await this.spiRead([3, (address >> 16) & 255, (address >> 8) & 255, address & 255], count, signal, this.blockRead.bind(this));
+        } catch (error) {
+          if (signal?.aborted || error.name === 'AbortError') throw error;
+          lastError = error;
+          this.log(`Read retry ${attempt}/4 at 0x${address.toString(16)}: ${error.message}`);
+          try {
+            await this.resynchronize();
+            this.baseline = await this.bridge.status();
+          } catch (e) {
+            this.log(`Resync failed: ${e.message}`);
+            await sleep(200);
+          }
+        }
+      }
+      throw lastError;
     }
     async verifyTransport() {
       const final = await this.bridge.status();
