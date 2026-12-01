@@ -139,7 +139,7 @@
       this.io = io; this.log = log; this.baudRate = baudRate;
     }
     reg(address, data) { return this.io.send(writePacket(address, data)); }
-    async read(address, count, signal) {
+    async read(address, count, signal, timeoutMs) {
       await sleep(50); this.io.clear();
       await this.io.send(encode(header(address, 0x80)));
       const out = new Uint8Array(count);
@@ -147,7 +147,7 @@
         for (let i = 0; i < count; i++) {
           check(signal);
           await this.io.send(Uint8Array.of(0xfe), false);
-          out[i] = decode(await this.io.readExactly(9));
+          out[i] = decode(await this.io.readExactly(9, timeoutMs));
         }
       } finally {
         await this.io.settle();
@@ -155,7 +155,7 @@
       }
       return out;
     }
-    async activate({activationMs = 3000, pulseReset = false, haltOnly = false, signal} = {}) {
+    async activate({activationMs = 3000, pulseReset = false, haltOnly = false, signal, scanDeadlineMs = 5000, probeTimeoutMs = 250} = {}) {
       check(signal);
       if (pulseReset && !haltOnly) {
         await this.io.port.setSignals({dataTerminalReady: true, requestToSend: true});
@@ -184,17 +184,28 @@
       if (pendingEchoBytes && this.drainActivationEcho) await this.drainActivationEcho(pendingEchoBytes, signal);
       await this.io.settle(); await this.io.send(stop()); await this.reg(0x602, [5]);
       let diagLogged = false;
+      let triedCount = 0;
+      // Bounded per-attempt scan time: if the chip isn't answering at all
+      // (asleep, or no RX continuity), there is no point burning the full
+      // 1500ms-per-divisor timeout across all ~70 candidate divisors --
+      // that alone can take 60-100s and leaves nothing of a short wake
+      // window for a *retried* attempt to land in. Give up on this scan
+      // quickly instead, so the caller (RP2040Reader.activate's retry
+      // loop) gets several short, cheap tries rather than one long one.
+      const scanDeadline = performance.now() + scanDeadlineMs;
       for (let divisor = Math.round(32000000 / this.baudRate); divisor <= Math.round(96000000 / this.baudRate); divisor++) {
+        if (performance.now() > scanDeadline) break;
         check(signal); await this.io.settle();
         await this.reg(0xb2, [divisor]);
+        triedCount++;
         try {
-          const gotDiv = await this.read(0xb2, 1, signal);
+          const gotDiv = await this.read(0xb2, 1, signal, probeTimeoutMs);
           if (!equal(gotDiv, Uint8Array.of(divisor))) {
             if (!diagLogged) { diagLogged = true; this.log(`SWS diag (div=${divisor}): read(0xb2) got 0x${hex(gotDiv)}`); }
             continue;
           }
           const ids = [];
-          for (let i = 0; i < 3; i++) ids.push(await this.read(0x7d, 3, signal));
+          for (let i = 0; i < 3; i++) ids.push(await this.read(0x7d, 3, signal, probeTimeoutMs));
           if (!equal(ids[0], ids[1]) || !equal(ids[0], ids[2])) {
             if (!diagLogged) { diagLogged = true; this.log(`SWS diag (div=${divisor}): unstable 0x7d = ${hex(ids[0])}/${hex(ids[1])}`); }
             continue;
@@ -209,6 +220,7 @@
           if (signal?.aborted || this.io.error || error.message.startsWith('Unsupported chip')) throw error;
         }
       }
+      this.log(`SWS calibration: 0/${triedCount} divisors answered within ${scanDeadlineMs}ms`);
       throw new Error('SWS calibration failed. Check wiring, 3.3V power (no battery), and reset.');
     }
     async spiRead(command, count, signal, readData = this.read.bind(this)) {
