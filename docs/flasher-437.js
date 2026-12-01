@@ -11,6 +11,7 @@
   const requireValue = (cond, msg) => { if (!cond) throw new Error(msg); };
   const digest = async data => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
   const cancelled = signal => { if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError'); };
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function crc32(data) {
     let crc = 0xffffffff;
@@ -81,7 +82,7 @@
   }
 
   class FlashSession {
-    constructor(reader, {allowRestore = false, allowWaveformWrite = false, legacyRead = false} = {}) {
+    constructor(reader, {allowRestore = false, allowWaveformWrite = false, legacyRead = false, onLog = () => {}} = {}) {
       this.reader = reader;
       this.protection = null;
       this.unlocked = false;
@@ -89,6 +90,7 @@
       this.allowRestore = allowRestore;
       this.allowWaveformWrite = allowWaveformWrite;
       this.legacyRead = legacyRead;
+      this.onLog = onLog;
     }
     isAllowed(addr, size) {
       if (this.allowRestore) {
@@ -119,15 +121,43 @@
         const val = command[1] | (command[2] << 8);
         requireValue(this.protection !== null && [this.protection, this.protection & ~0x407c].includes(val), 'Unexpected SR16 value');
       }
-      try {
-        await this.reader.reg(0xb3, [0x80]); await this.reader.reg(0x0d, [0]);
-        await this.reader.reg(0x0c, [...command, ...(count ? [0] : [])]);
-        if (!count) return new Uint8Array();
-        await this.reader.reg(0x0d, [0x0a]);
-        return legacyStatus ? await this.reader.read(0x0c, count) : await this.reader.blockRead(0x0c, count);
-      } finally {
-        try { await this.reader.reg(0x0d, [1]); } finally { await this.reader.reg(0xb3, [0]); }
+      // Every step here (register writes and the final read) goes over the
+      // single-wire SWS link, which has shown occasional transient glitches
+      // (e.g. "Serial echo mismatch... check wiring/baud") unrelated to the
+      // fast vs. legacy read path. A single glitch used to abort the whole
+      // multi-minute backup/flash job outright; retry the short, idempotent
+      // setup+read sequence a few times first, resyncing in between, the
+      // same way RP2040Reader.readFlash() already does in flasher-sws.js.
+      let lastError;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await this.reader.reg(0xb3, [0x80]); await this.reader.reg(0x0d, [0]);
+          await this.reader.reg(0x0c, [...command, ...(count ? [0] : [])]);
+          if (!count) return new Uint8Array();
+          await this.reader.reg(0x0d, [0x0a]);
+          return legacyStatus ? await this.reader.read(0x0c, count) : await this.reader.blockRead(0x0c, count);
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+          lastError = error;
+          if (attempt < 3) {
+            this.onLog(`SPI retry ${attempt}/3 (opcode 0x${opcode.toString(16)}): ${error.message}`);
+            try {
+              if (typeof this.reader.resynchronize === 'function') await this.reader.resynchronize();
+              else await sleep(200);
+            } catch (e) {
+              this.onLog(`Resync failed: ${e.message}`);
+              await sleep(200);
+            }
+          }
+        } finally {
+          // Best-effort cleanup only: these two writes can themselves hit the
+          // same transient glitch, and must never mask the real error/result
+          // above or abort the retry loop by throwing here.
+          try { await this.reader.reg(0x0d, [1]); } catch (e) { /* ignored, see above */ }
+          try { await this.reader.reg(0xb3, [0]); } catch (e) { /* ignored, see above */ }
+        }
       }
+      throw lastError;
     }
     async status() { return (await this.spi([5], 1))[0] | ((await this.spi([0x35], 1))[0] << 8); }
     async ready(legacyStatus = false) {
@@ -188,7 +218,7 @@
   async function installZBee437(reader, binBytes, options = {}) {
     const {signal, progress = () => {}, wipeNv = false, allowNonZBee437 = false, allowBadWf = false, legacyRead = false, onLog = () => {}} = options;
     const binary = await validateBinary(binBytes, {allowNonZBee437});
-    const flash = new FlashSession(reader, {legacyRead});
+    const flash = new FlashSession(reader, {legacyRead, onLog});
     const touched = [];
     let before = null, failure = null, imageVerified = true, protectionVerified = true;
 
@@ -296,7 +326,7 @@
     requireValue(srcInfo.is437, 'Selected backup file is NOT a 437Q-N 512 KiB dump');
     if (repairWaveform) requireValue(srcInfo.wfOk, 'Donor backup waveform block (0x78000) does not have a valid CRC!');
 
-    const flash = new FlashSession(reader, {allowRestore: true, allowWaveformWrite: repairWaveform, legacyRead});
+    const flash = new FlashSession(reader, {allowRestore: true, allowWaveformWrite: repairWaveform, legacyRead, onLog});
     const touched = [];
     let before = null, failure = null, imageVerified = true, protectionVerified = true;
 
