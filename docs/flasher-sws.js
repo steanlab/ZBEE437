@@ -183,20 +183,29 @@
       }
       if (pendingEchoBytes && this.drainActivationEcho) await this.drainActivationEcho(pendingEchoBytes, signal);
       await this.io.settle(); await this.io.send(stop()); await this.reg(0x602, [5]);
+      let diagLogged = false;
       for (let divisor = Math.round(32000000 / this.baudRate); divisor <= Math.round(96000000 / this.baudRate); divisor++) {
         check(signal); await this.io.settle();
         await this.reg(0xb2, [divisor]);
         try {
-          if (!equal(await this.read(0xb2, 1, signal), Uint8Array.of(divisor))) continue;
+          const gotDiv = await this.read(0xb2, 1, signal);
+          if (!equal(gotDiv, Uint8Array.of(divisor))) {
+            if (!diagLogged) { diagLogged = true; this.log(`SWS diag (div=${divisor}): read(0xb2) got 0x${hex(gotDiv)}`); }
+            continue;
+          }
           const ids = [];
           for (let i = 0; i < 3; i++) ids.push(await this.read(0x7d, 3, signal));
-          if (!equal(ids[0], ids[1]) || !equal(ids[0], ids[2])) continue;
+          if (!equal(ids[0], ids[1]) || !equal(ids[0], ids[2])) {
+            if (!diagLogged) { diagLogged = true; this.log(`SWS diag (div=${divisor}): unstable 0x7d = ${hex(ids[0])}/${hex(ids[1])}`); }
+            continue;
+          }
           if (ids[0][1] !== 0x62 || ids[0][2] !== 0x55) throw new Error(`Unsupported chip ${hex(ids[0])}`);
           this.log(`Chip ${hex(ids[0])}, SWS divider ${divisor}`);
           await this.reg(0x0d, [0]); await this.reg(0x0c, [0xab, 1]); await this.reg(0x0d, [1]);
           await sleep(1);
           return {chipId: hex(ids[0]), divisor};
         } catch (error) {
+          if (!diagLogged) { diagLogged = true; this.log(`SWS diag (div=${divisor}): ${error.message}`); }
           if (signal?.aborted || this.io.error || error.message.startsWith('Unsupported chip')) throw error;
         }
       }
