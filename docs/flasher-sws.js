@@ -323,23 +323,47 @@
       if (((after.tx - before.tx) >>> 0) !== 10) throw new Error('Wrong serial port selected; choose this RP2040 SWS port (if00)');
       this.paired = true;
       if (after.baudRate !== this.baudRate) throw new Error(`RP2040 baud ${after.baudRate} != selected ${this.baudRate}`);
-      if (!options.haltOnly) {
-        await this.io.port.setSignals({dataTerminalReady: true, requestToSend: true});
-        await sleep(100);
-        const held = await this.bridge.status();
-        this.log(`Reset pulse: flags 0x${held.flags.toString(16)} (bit1 = reset_asserted)`);
-        await this.io.port.setSignals({dataTerminalReady: false, requestToSend: false});
-        await sleep(20);
-        const freed = await this.bridge.status();
-        this.log(`After pulse: flags 0x${freed.flags.toString(16)}`);
+
+      // The TLSR8258's SWire debug port only answers for a short window
+      // right after a reset/power-up; a sleepy Zigbee end device (stock
+      // firmware or ZBee437 alike) settles back into deep sleep between
+      // wake events and stops responding again. One reset pulse does not
+      // reliably land inside that window, so -- unlike the port-selection
+      // checks above, which are not transient and should fail fast --
+      // the halt+calibrate step itself is retried with a fresh pulse each
+      // time instead of surfacing the first timeout to the user.
+      const maxAttempts = options.haltOnly ? 1 : 5;
+      let lastError;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        check(options.signal);
+        if (!options.haltOnly) {
+          await this.io.port.setSignals({dataTerminalReady: true, requestToSend: true});
+          await sleep(100);
+          const held = await this.bridge.status();
+          this.log(`Reset pulse ${attempt}/${maxAttempts}: flags 0x${held.flags.toString(16)} (bit1 = reset_asserted)`);
+          await this.io.port.setSignals({dataTerminalReady: false, requestToSend: false});
+          await sleep(20);
+          const freed = await this.bridge.status();
+          this.log(`After pulse: flags 0x${freed.flags.toString(16)}`);
+        }
+        try {
+          const identity = await super.activate({...options, pulseReset: false});
+          const divisor = Math.round(48000000 / this.baudRate);
+          await this.reg(0xb2, [divisor]);
+          if (!equal(await this.read(0xb2, 1, options.signal), Uint8Array.of(divisor))) throw new Error('RP2040 SWS divider verify failed');
+          identity.divisor = divisor;
+          this.baseline = await this.bridge.status();
+          return identity;
+        } catch (error) {
+          if (options.signal?.aborted || error.name === 'AbortError') throw error;
+          lastError = error;
+          if (attempt < maxAttempts) {
+            this.log(`Connect retry ${attempt}/${maxAttempts}: ${error.message}`);
+            await sleep(150);
+          }
+        }
       }
-      const identity = await super.activate({...options, pulseReset: false});
-      const divisor = Math.round(48000000 / this.baudRate);
-      await this.reg(0xb2, [divisor]);
-      if (!equal(await this.read(0xb2, 1, options.signal), Uint8Array.of(divisor))) throw new Error('RP2040 SWS divider verify failed');
-      identity.divisor = divisor;
-      this.baseline = await this.bridge.status();
-      return identity;
+      throw lastError;
     }
     async blockRead(address, count, signal) {
       await this.io.send(encode(header(address, 0x80)));

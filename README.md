@@ -30,10 +30,12 @@ between NFC/Zigbee events, the port stops responding and the browser will
 sit on "Stopping CPU and calibrating SWS..." followed by a serial timeout.
 This reproduces on stock (factory) firmware just as much as on ZBee437 --
 it is a property of the chip's sleep behaviour, not a bug in either
-firmware. If the first attempt times out, power-cycle again and retry
-immediately; `readFlash()`/backup-verify already retry automatically once a
-session is open, but the very first connection does not yet, so a manual
-retry there is still sometimes needed.
+firmware. The connect step itself now retries automatically (up to 5
+reset-pulse + calibration attempts, logged as "Reset pulse N/5" /
+"Connect retry N/5"), as do `readFlash()` and the backup verification
+pass once a session is open -- but if all 5 connect attempts are
+exhausted, power-cycle the tag again and press Connect once more rather
+than waiting on it.
 
 ## What the flasher actually does
 
