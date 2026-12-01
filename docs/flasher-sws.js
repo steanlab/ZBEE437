@@ -313,7 +313,11 @@
       await this.reg(0x0d, [1]); await this.reg(0xb3, [0]);
       if (!equal(await this.read(0x602, 1), Uint8Array.of(5))) throw new Error('CPU halt verify failed');
     }
-    async activate(options) {
+    async activate(options = {}) {
+      await this.io.port.setSignals({dataTerminalReady: false, requestToSend: false});
+      await sleep(50);
+      const st0 = await this.bridge.status();
+      this.log(`Bridge flags: 0x${st0.flags.toString(16)} (bit0 reset_enabled, bit1 reset_asserted)`);
       await this.io.settle();
       const before = await this.bridge.status();
       await this.io.send(stop()); await sleep(25);
