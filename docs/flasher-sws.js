@@ -302,7 +302,15 @@
     async drainActivationEcho(count, signal) {
       check(signal);
       const timeout = Math.max(this.io.timeout, Math.ceil(count * 10000 / this.baudRate) + 250);
-      await this.io.readExactly(count, timeout); check(signal);
+      try {
+        await this.io.readExactly(count, timeout);
+      } catch (error) {
+        if (!/^Serial timeout/.test(error.message)) throw error;
+        this.echoShort = (this.echoShort || 0) + 1;
+        if (this.echoShort === 1) this.log(`Activation echo short: ${error.message}`);
+        this.io.clear();
+      }
+      check(signal);
     }
     async resynchronize() {
       if (!this.paired) throw new Error('Unpaired programmer');
