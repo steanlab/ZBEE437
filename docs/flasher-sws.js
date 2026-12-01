@@ -346,8 +346,25 @@
       try { return await this.bridge.block(count, signal); }
       finally { await this.io.send(stop()); }
     }
-    readFlash(address, count, signal) {
-      return this.spiRead([3, (address >> 16) & 255, (address >> 8) & 255, address & 255], count, signal, this.blockRead.bind(this));
+    async readFlash(address, count, signal) {
+      let lastError;
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        try {
+          return await this.spiRead([3, (address >> 16) & 255, (address >> 8) & 255, address & 255], count, signal, this.blockRead.bind(this));
+        } catch (error) {
+          if (signal?.aborted || error.name === 'AbortError') throw error;
+          lastError = error;
+          this.log(`Read retry ${attempt}/4 at 0x${address.toString(16)}: ${error.message}`);
+          try {
+            await this.resynchronize();
+            this.baseline = await this.bridge.status();
+          } catch (e) {
+            this.log(`Resync failed: ${e.message}`);
+            await sleep(200);
+          }
+        }
+      }
+      throw lastError;
     }
     async verifyTransport() {
       const final = await this.bridge.status();
@@ -389,10 +406,22 @@
         check(signal);
         const address = fullVerify ? done : samples[done / 256];
         const count = Math.min(verifyBlockSize, verificationTotal - done);
-        const fresh = await reader.readFlash(address, count, signal);
         const first = data.subarray(address, address + count);
-        if (fresh.length !== count || !equal(fresh, first)) {
-          throw new Error(`Readback mismatch near 0x${address.toString(16)}; backup rejected`);
+        let verified = false, lastMismatch = null;
+        for (let attempt = 1; attempt <= 3 && !verified; attempt++) {
+          const fresh = await reader.readFlash(address, count, signal);
+          if (fresh.length === count && equal(fresh, first)) {
+            verified = true;
+          } else {
+            lastMismatch = address;
+            if (attempt < 3) {
+              reader.log(`Verify retry ${attempt}/3 at 0x${address.toString(16)}`);
+              await sleep(100);
+            }
+          }
+        }
+        if (!verified) {
+          throw new Error(`Readback mismatch near 0x${lastMismatch.toString(16)} after 3 attempts; backup rejected`);
         }
         progress({phase: 'Verifying pass 2', done: done + count, total: verificationTotal});
       }
