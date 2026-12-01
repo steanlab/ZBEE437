@@ -316,8 +316,6 @@
     async activate(options = {}) {
       await this.io.port.setSignals({dataTerminalReady: false, requestToSend: false});
       await sleep(50);
-      const st0 = await this.bridge.status();
-      this.log(`Bridge flags: 0x${st0.flags.toString(16)} (bit0 reset_enabled, bit1 reset_asserted)`);
       await this.io.settle();
       const before = await this.bridge.status();
       await this.io.send(stop()); await sleep(25);
@@ -325,7 +323,17 @@
       if (((after.tx - before.tx) >>> 0) !== 10) throw new Error('Wrong serial port selected; choose this RP2040 SWS port (if00)');
       this.paired = true;
       if (after.baudRate !== this.baudRate) throw new Error(`RP2040 baud ${after.baudRate} != selected ${this.baudRate}`);
-      const identity = await super.activate(options);
+      if (!options.haltOnly) {
+        await this.io.port.setSignals({dataTerminalReady: true, requestToSend: true});
+        await sleep(100);
+        const held = await this.bridge.status();
+        this.log(`Reset pulse: flags 0x${held.flags.toString(16)} (bit1 = reset_asserted)`);
+        await this.io.port.setSignals({dataTerminalReady: false, requestToSend: false});
+        await sleep(20);
+        const freed = await this.bridge.status();
+        this.log(`After pulse: flags 0x${freed.flags.toString(16)}`);
+      }
+      const identity = await super.activate({...options, pulseReset: false});
       const divisor = Math.round(48000000 / this.baudRate);
       await this.reg(0xb2, [divisor]);
       if (!equal(await this.read(0xb2, 1, options.signal), Uint8Array.of(divisor))) throw new Error('RP2040 SWS divider verify failed');
