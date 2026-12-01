@@ -423,8 +423,28 @@
       reader.log(`Flash ${hex(jedec)}: ${size.toLocaleString()} bytes. Reading...`);
       const data = new Uint8Array(size);
       const blockSize = reader.blockSize || 256;
+      // activate() only spends its first 3s repeatedly asserting halt
+      // (reg 0x602=5); a full dual-pass read of a 512 KiB chip takes well
+      // over a minute, and nothing re-asserted the halt for the rest of
+      // that time. On a stock tag whose firmware is still actively running
+      // (confirmed here by the status LED still blinking throughout the
+      // read) the CPU resumes and can write its own NV/counter data to
+      // flash mid-dump, producing a real, reproducible content difference
+      // between the two verification passes rather than a transport error
+      // (audit finding, 2026-12-01). Re-assert the halt between blocks so
+      // the CPU actually stays stopped for the whole capture, not just
+      // during the initial calibration window.
+      const haltIntervalMs = 800;
+      let lastHalt = performance.now();
+      async function keepHalted() {
+        if (performance.now() - lastHalt >= haltIntervalMs) {
+          await reader.reg(0x602, [5]);
+          lastHalt = performance.now();
+        }
+      }
       for (let address = 0; address < size; address += blockSize) {
         check(signal);
+        await keepHalted();
         const count = Math.min(blockSize, size - address);
         const block = await reader.readFlash(address, count, signal);
         if (block.length !== count) throw new Error(`Incomplete flash read at 0x${address.toString(16)}`);
@@ -440,6 +460,7 @@
       const verifyBlockSize = fullVerify ? blockSize : 256;
       for (let done = 0; done < verificationTotal; done += verifyBlockSize) {
         check(signal);
+        await keepHalted();
         const address = fullVerify ? done : samples[done / 256];
         const count = Math.min(verifyBlockSize, verificationTotal - done);
         const first = data.subarray(address, address + count);
