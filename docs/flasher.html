@@ -34,6 +34,7 @@ td,th{padding:5px 8px;border-bottom:1px solid var(--bd);text-align:left}
 small,label{color:var(--mut);font-size:13px}
 a{color:var(--acc)}
 .dl{display:inline-block;padding:6px 12px;border-radius:8px;background:var(--ok);color:#fff;text-decoration:none;font-size:13px;font-weight:600}
+details>summary{cursor:pointer;font-weight:600;font-size:14px}
 #log{background:var(--log);color:var(--logfg);font:12.5px/1.35 ui-monospace,Menlo,Consolas,monospace;height:280px;overflow:auto;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
 [hidden]{display:none !important}
 </style>
@@ -49,8 +50,8 @@ a{color:var(--acc)}
   <div class="banner">
     <strong>Mandatory 437Q-N Safety Rules:</strong>
     1) <b>Disconnect/desolder the battery</b> before connecting wires; power the tag ONLY from programmer <b>3.3 V</b> (never 5 V!).
-    2) Never connect to display test pads (<code>VGH/VGL/VSH*</code>) — wire only to MCU pads <code>NRST / SWS / VCC / GND</code>.
-    3) This tool hard-blocks writes &ge; <code>0x76000</code> and never runs Chip Erase (<code>0x60</code>), protecting your panel waveform block (<code>0x78000..0x7AFFF</code>) and MAC/factory data.
+    2) Never touch display test pads (<code>VGH/VGL/VSH*</code>) — wire only to MCU pads <code>NRST / SWS / VCC / GND</code>.
+    3) Hard-blocks writes &ge; <code>0x76000</code> and never runs Chip Erase (<code>0x60</code>), protecting your panel waveform block (<code>0x78000..0x7AFFF</code>) and MAC/factory data.
   </div>
 
   <div class="tabs">
@@ -64,7 +65,6 @@ a{color:var(--acc)}
     </button>
   </div>
 
-  <!-- Common Firmware File Card -->
   <div class="card">
     <h2>Firmware Binary (.bin, max 184 KiB / 0x2E000)</h2>
     <div class="row">
@@ -72,7 +72,7 @@ a{color:var(--acc)}
       <span id="fwStatus"><small>Select ZBee437.bin from Releases</small></span>
     </div>
     <div class="row">
-      <label><input type="checkbox" id="chkNonZBee"> Allow non-ZBee437 Telink binary (e.g. stock/badge437 restore &le; 184 KiB)</label>
+      <label><input type="checkbox" id="chkNonZBee"> Allow non-ZBee437 Telink binary (e.g. badge437 / recovery &le; 184 KiB)</label>
     </div>
   </div>
 
@@ -84,7 +84,7 @@ a{color:var(--acc)}
         Need the bridge firmware? Download <b>RP2040 bridge v1.6 UF2</b> from
         <a href="https://gerard780.github.io/hanshow-rp2040-programmer/tools/" target="_blank" rel="noopener">gerard780 tools page</a>
         or <a href="https://github.com/gerard780/hanshow-rp2040-programmer/releases" target="_blank" rel="noopener">GitHub Releases</a>.
-        Hold <code>BOOTSEL</code> on RP2040-Zero, plug USB, and copy the <code>.uf2</code> file onto <code>RPI-RP2</code>.
+        Hold <code>BOOTSEL</code> on RP2040-Zero, plug USB, and drop the <code>.uf2</code> file onto <code>RPI-RP2</code>.
       </div>
       <table>
         <thead><tr><th>RP2040-Zero Pin</th><th>Connection</th><th>437Q-N Tag Pad (MCU Side)</th></tr></thead>
@@ -121,22 +121,35 @@ a{color:var(--acc)}
     </div>
 
     <div class="card">
-      <h2>Step 3: Backup &amp; Flash (Verified)</h2>
+      <h2>Step 3: Backup &amp; Flash (Automatic Verify)</h2>
       <div class="row">
-        <label><input type="checkbox" id="rpWipeNv" checked> Clear old Zigbee NV / stale slots (recommended for fresh pairing; keeps <code>0x76000..0x7FFFF</code> untouched)</label>
+        <label><input type="checkbox" id="rpWipeNv" checked> Clear old Zigbee NV / stale slots (recommended on first install; keeps <code>0x76000..0x7FFFF</code> untouched)</label>
       </div>
       <div class="row">
         <label><input type="checkbox" id="rpConfirm"> I confirm battery is disconnected and I want to flash this 437Q-N tag</label>
       </div>
       <div class="row">
-        <button id="rpDump" disabled>1. Backup &amp; Verify 512 KiB Only</button>
-        <button id="rpCheck" disabled>2. Dry Run (Backup + Plan)</button>
-        <button id="rpFlash" class="pri" disabled>3. Backup + Flash ZBee437</button>
+        <button id="rpDump" disabled>Backup 512 KiB Only</button>
+        <button id="rpFlash" class="pri" disabled>Backup &amp; Flash ZBee437</button>
         <button id="rpCancel" class="danger" disabled>Cancel</button>
       </div>
       <progress id="rpProg" max="100" value="0"></progress>
       <div class="row" style="margin-top:6px"><span id="rpOpSt"><small>Idle</small></span></div>
       <div id="rpDownloads" class="row" hidden></div>
+
+      <details style="margin-top:12px">
+        <summary>Restore from 512 KiB Backup / Repair Waveform (0x78000)</summary>
+        <div class="row" style="margin-top:8px">
+          <input type="file" id="bkFile" accept=".bin">
+          <span id="bkSt"><small>Select a 512 KiB backup (.bin)</small></span>
+        </div>
+        <div class="row">
+          <label><input type="checkbox" id="chkRepairWf"> Also repair damaged waveform block (<code>0x78000..0x7AFFF</code>) from this backup</label>
+        </div>
+        <div class="row">
+          <button id="rpRestore" class="danger" disabled>Restore Backup to Tag (&lt; 0x76000)</button>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -146,7 +159,7 @@ a{color:var(--acc)}
       <h2>USB-UART Wiring (3.3 V Adapter Only!)</h2>
       <div class="info">
         Wire: Adapter <b>TX &rarr; 470&Omega;&ndash;1k&Omega; &rarr; SWS</b>, <b>DTR &rarr; NRST</b>, <b>3V3 &rarr; VCC</b> (no battery!), <b>GND &rarr; GND</b>.
-        <br><b>Important:</b> TX-only WebSerial cannot download a backup. If your tag still has factory firmware and no backup yet, either tie <b>RX &rarr; SWS</b> (tag side) and dump 512 KiB with <a href="https://github.com/pvvx/TlsrComSwireWriter" target="_blank" rel="noopener">pvvx TlsrComSwireWriter</a> first, or use the RP2040 tab.
+        <br><b>Important:</b> TX-only WebSerial cannot read back backups. If your tag still has factory firmware and no backup yet, either tie <b>RX &rarr; SWS</b> (tag side) and dump 512 KiB with <a href="https://github.com/pvvx/TlsrComSwireWriter" target="_blank" rel="noopener">pvvx TlsrComSwireWriter</a> first, or use the RP2040 tab.
       </div>
       <div class="row">
         <button id="uartOpen" class="pri">Open Serial Port</button>
@@ -176,7 +189,6 @@ a{color:var(--acc)}
     </div>
   </div>
 
-  <!-- Log -->
   <div class="card">
     <h2>Activity Log</h2>
     <div id="log"></div>
@@ -193,10 +205,10 @@ a{color:var(--acc)}
 "use strict";
 (() => {
   const $ = id => document.getElementById(id);
-  const {SerialIO, USBBridge, RP2040Reader, capture, hex, defaultBaud} = FirmwareDump;
-  const {LIMIT, inspect437Tag, validateBinary, installZBee437, digest} = FirmwareFlash437;
+  const {SerialIO, USBBridge, RP2040Reader, capture, defaultBaud} = FirmwareDump;
+  const {LIMIT, SIZE, inspect437Tag, validateBinary, installZBee437, restoreFromBackup, digest} = FirmwareFlash437;
 
-  let fwRaw = null, fwOk = false, busy = false;
+  let fwRaw = null, fwOk = false, bkRaw = null, bkOk = false, busy = false;
   let bridge = null, io = null, usbLabel = "", serLabel = "", rpCtrl = null, dlUrls = [];
   let uPort = null, uWriter = null;
 
@@ -231,8 +243,8 @@ a{color:var(--acc)}
     $("rpSer").disabled = busy || !bridge || !!io;
     $("rpDisc").disabled = busy || (!bridge && !io);
     $("rpDump").disabled = busy || !rpReady;
-    $("rpCheck").disabled = busy || !rpReady || !fwOk;
     $("rpFlash").disabled = busy || !rpReady || !fwOk || !$("rpConfirm").checked;
+    $("rpRestore").disabled = busy || !rpReady || !bkOk || !$("rpConfirm").checked;
     $("rpCancel").disabled = !rpCtrl || rpCtrl.signal.aborted;
     $("rpConnSt").textContent = [usbLabel, serLabel].filter(Boolean).join(" · ") || "not connected";
 
@@ -245,7 +257,6 @@ a{color:var(--acc)}
     $("uartFlash").disabled = !uOpen || !fwOk || busy;
   }
 
-  // Tabs
   $("tabRp").onclick = () => {
     $("tabRp").classList.add("active"); $("tabUart").classList.remove("active");
     $("paneRp").hidden = false; $("paneUart").hidden = true;
@@ -255,7 +266,6 @@ a{color:var(--acc)}
     $("paneUart").hidden = false; $("paneRp").hidden = true;
   };
 
-  // Firmware validation
   async function loadFwFile() {
     const f = $("fwFile").files[0];
     fwRaw = null; fwOk = false;
@@ -275,6 +285,23 @@ a{color:var(--acc)}
   $("fwFile").onchange = loadFwFile;
   $("chkNonZBee").onchange = loadFwFile;
   $("rpConfirm").onchange = render;
+
+  $("bkFile").onchange = async () => {
+    const f = $("bkFile").files[0];
+    bkRaw = null; bkOk = false;
+    if (!f) { $("bkSt").innerHTML = "<small>Select a 512 KiB backup (.bin)</small>"; render(); return; }
+    try {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      if (buf.length !== SIZE) throw new Error(`Expected 524,288 bytes, got ${buf.length}`);
+      const info = inspect437Tag(buf);
+      if (!info.is437) throw new Error("Not a 437Q-N backup");
+      bkRaw = buf; bkOk = true;
+      $("bkSt").innerHTML = `<span class="ok">437Q-N Rev ${info.rev} · Waveform: ${info.wfOk ? "OK" : "BAD CRC"}</span>`;
+    } catch (e) {
+      $("bkSt").innerHTML = `<span class="bad">${e.message}</span>`;
+    }
+    render();
+  };
 
   // ==================== RP2040 MODE ====================
   async function rpDisconnect() {
@@ -349,7 +376,7 @@ a{color:var(--acc)}
     }
   };
 
-  async function runRpFlash(apply) {
+  $("rpFlash").onclick = async () => {
     busy = true; rpCtrl = new AbortController(); clearDl(); render();
     try {
       const baud = Number($("rpBaud").value);
@@ -357,15 +384,14 @@ a{color:var(--acc)}
         signal: rpCtrl.signal,
         activationMs: Number($("rpAct").value),
         pulseReset: $("rpReset").checked,
-        apply,
         wipeNv: $("rpWipeNv").checked,
         allowNonZBee437: $("chkNonZBee").checked,
         progress: rpProgUpdate,
         onLog: log,
       });
       const sha = await digest(res.backup);
-      addDownload(res.backup, `backup-437-${res.jedec}-${sha.slice(0, 8)}.bin`, "Download Same-Tag Backup (.bin)");
-      $("rpOpSt").innerHTML = `<span class="ok">${apply ? `Flashed & verified! (${res.writtenSectors} fw sectors, ${res.wipedNv} NV sectors cleared)` : "Dry run passed! Safe to flash."}</span>`;
+      addDownload(res.backup, `backup-437-${res.jedec}-${sha.slice(0, 8)}.bin`, "Download Pre-Flash Backup (.bin)");
+      $("rpOpSt").innerHTML = `<span class="ok">Flashed &amp; verified! (${res.writtenSectors} fw sectors, ${res.wipedNv} NV sectors cleared)</span>`;
     } catch (e) {
       log("Flash error: " + e.message);
       $("rpOpSt").innerHTML = `<span class="bad">${e.message}</span>`;
@@ -374,9 +400,32 @@ a{color:var(--acc)}
       await rpDisconnect();
       rpCtrl = null; busy = false; $("rpConfirm").checked = false; render();
     }
-  }
-  $("rpCheck").onclick = () => runRpFlash(false);
-  $("rpFlash").onclick = () => runRpFlash(true);
+  };
+
+  $("rpRestore").onclick = async () => {
+    if (!bkRaw) return;
+    busy = true; rpCtrl = new AbortController(); clearDl(); render();
+    try {
+      const baud = Number($("rpBaud").value);
+      const res = await restoreFromBackup(new RP2040Reader(io, bridge, log, baud), bkRaw, {
+        signal: rpCtrl.signal,
+        activationMs: Number($("rpAct").value),
+        pulseReset: $("rpReset").checked,
+        repairWaveform: $("chkRepairWf").checked,
+        progress: rpProgUpdate,
+        onLog: log,
+      });
+      const sha = await digest(res.backup);
+      addDownload(res.backup, `pre-restore-437-${res.jedec}-${sha.slice(0, 8)}.bin`, "Download Pre-Restore Backup (.bin)");
+      $("rpOpSt").innerHTML = `<span class="ok">Restored &amp; verified! (${res.writtenSectors} sectors written)</span>`;
+    } catch (e) {
+      log("Restore error: " + e.message);
+      $("rpOpSt").innerHTML = `<span class="bad">${e.message}</span>`;
+    } finally {
+      await rpDisconnect();
+      rpCtrl = null; busy = false; $("rpConfirm").checked = false; render();
+    }
+  };
 
   // ==================== USB-UART MODE ====================
   const delay = ms => new Promise(r => setTimeout(r, ms));
