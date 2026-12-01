@@ -60,3 +60,10 @@ than waiting on it.
 Always take a backup before flashing new firmware. Keep it -- it is a full,
 verified 512 KiB dump (two independent reads, compared byte-for-byte) and
 is the only way back if something goes wrong.
+
+## If a backup or flash keeps failing intermittently
+
+See [`docs/RELIABILITY.md`](docs/RELIABILITY.md) -- it documents why the
+browser-based flasher is occasionally less reliable than a native CLI tool
+for this chip's single-wire debug protocol, what was fixed here, and what to
+check if it's still happening.
