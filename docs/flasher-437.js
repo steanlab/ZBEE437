@@ -1,5 +1,6 @@
 /* Guarded ZBee437 / 437Q-N flasher module over RP2040 v1.6 SWS bridge.
- * Hard-protects 0x76000..0x7FFFF (MAC, Factory Record, 0x78000 Waveform block). */
+ * Mirrors nebular_debug_custom.py + make_tolerant_script.py + make_donor_script.py.
+ * Hard-protects 0x7B000..0x7FFFF (serials, Factory Record, MAC/RF calibration). */
 (function (root) {
   'use strict';
   const dump = root.FirmwareDump;
@@ -79,27 +80,38 @@
     return {application, firmwareBytes: bytes.length, firmwareSha256: await digest(bytes), isZBee437};
   }
 
-  function isSafeWriteAddress(addr, size) {
-    if (addr >= 0 && addr + size <= LIMIT) return true;
-    if (addr >= 0x34000 && addr + size <= 0x42000) return true; // NV_1 + old OTA slot 0x40000
-    if (addr >= 0x70000 && addr + size <= 0x76000) return true; // NV_2
-    return false;
-  }
-
   class FlashSession {
-    constructor(reader) { this.reader = reader; this.protection = null; this.unlocked = false; this.allowWrites = false; }
+    constructor(reader, {allowRestore = false, allowWaveformWrite = false} = {}) {
+      this.reader = reader;
+      this.protection = null;
+      this.unlocked = false;
+      this.allowWrites = false;
+      this.allowRestore = allowRestore;
+      this.allowWaveformWrite = allowWaveformWrite;
+    }
+    isAllowed(addr, size) {
+      if (this.allowRestore) {
+        if (addr >= 0 && addr + size <= 0x76000) return true;
+        if (this.allowWaveformWrite && addr >= 0x78000 && addr + size <= 0x7b000) return true;
+        return false;
+      }
+      if (addr >= 0 && addr + size <= LIMIT) return true;
+      if (addr >= 0x34000 && addr + size <= 0x42000) return true; // NV_1 + old OTA slot 0x40000
+      if (addr >= 0x70000 && addr + size <= 0x76000) return true; // NV_2
+      return false;
+    }
     async spi(command, count = 0, {legacyStatus = false} = {}) {
       const opcode = command[0];
       requireValue([3, 5, 0x35, 0x9f, 0x4b, 1, 2, 6, 0x20].includes(opcode), 'Disallowed SPI opcode');
       if ([1, 2, 6, 0x20].includes(opcode)) requireValue(this.allowWrites, 'Flash writes disabled');
       if ([2, 0x20].includes(opcode)) {
         const addr = command[1] * 65536 + command[2] * 256 + command[3];
-        requireValue(this.unlocked && addr >= 0 && addr < 0x76000, 'Write outside permitted < 0x76000 region');
+        requireValue(this.unlocked && addr >= 0 && addr < 0x7b000, 'Write outside permitted < 0x7B000 region');
         if (opcode === 0x20) {
-          requireValue(addr % SECTOR === 0 && isSafeWriteAddress(addr, SECTOR), `Erase at 0x${addr.toString(16)} blocked by 437 safety policy`);
+          requireValue(addr % SECTOR === 0 && this.isAllowed(addr, SECTOR), `Erase at 0x${addr.toString(16)} blocked by 437 safety policy`);
         } else {
           const len = command.length - 4;
-          requireValue(len >= 1 && len <= PAGE && (addr % PAGE) + len <= PAGE && isSafeWriteAddress(addr, len), `Program at 0x${addr.toString(16)} blocked by 437 safety policy`);
+          requireValue(len >= 1 && len <= PAGE && (addr % PAGE) + len <= PAGE && this.isAllowed(addr, len), `Program at 0x${addr.toString(16)} blocked by 437 safety policy`);
         }
       }
       if (opcode === 1) {
@@ -131,7 +143,7 @@
     async unlock() {
       const value = await this.status();
       requireValue([0x2c, 0x382c, 0x00, 0x3800].includes(value), `Unsupported protection SR=0x${value.toString(16)}`);
-      this.protection = value | 0x2c; // always restore 0x2C protection at end
+      this.protection = value | 0x2c;
       if (value & 0x407c) await this.setStatus(value & ~0x407c);
       this.unlocked = true;
     }
@@ -173,21 +185,21 @@
   }
 
   async function installZBee437(reader, binBytes, options = {}) {
-    const {signal, progress = () => {}, apply = false, wipeNv = false, allowNonZBee437 = false, allowBadWf = false, onLog = () => {}} = options;
+    const {signal, progress = () => {}, wipeNv = false, allowNonZBee437 = false, allowBadWf = false, onLog = () => {}} = options;
     const binary = await validateBinary(binBytes, {allowNonZBee437});
     const flash = new FlashSession(reader);
     const touched = [];
-    let before = null, uid = null, failure = null, imageVerified = true, protectionVerified = true;
+    let before = null, failure = null, imageVerified = true, protectionVerified = true;
 
     try {
       const bridge = await reader.bridge.status();
       requireValue(bridge.version === '1.6', 'RP2040 bridge v1.6 required for flashing');
-      requireValue(!apply || [460800, 921600, 1500000].includes(reader.baudRate), 'Flashing requires 460800, 921600, or 1500000 baud');
+      requireValue([460800, 921600, 1500000].includes(reader.baudRate), 'Flashing requires 460800, 921600, or 1500000 baud');
 
       await reader.activate(options);
       const jedec = hex(await flash.spi([0x9f], 3));
       requireValue(ALLOWED_JEDEC.includes(jedec), `Unsupported flash JEDEC ${jedec}`);
-      uid = await flash.spi([0x4b, 0, 0, 0, 0], 16);
+      await flash.spi([0x4b, 0, 0, 0, 0], 16);
       const sr = await flash.status();
       onLog(`Tag connected: JEDEC=${jedec}, SR=0x${sr.toString(16).padStart(4, '0')}`);
 
@@ -199,9 +211,9 @@
 
       const tagInfo = inspect437Tag(before);
       requireValue(tagInfo.is437, `Target is NOT a 437Q-N (geom=${tagInfo.geomHex}, model=0x${tagInfo.model.toString(16)})`);
-      onLog(`437Q-N confirmed (Factory Rev ${tagInfo.rev}), Waveform 0x78000: ${tagInfo.wfOk ? 'OK' : 'BAD CRC'} (${tagInfo.wfCalc.toString(16)}/${tagInfo.wfStored.toString(16)})`);
+      onLog(`437Q-N confirmed (Factory Rev ${tagInfo.rev}), Waveform 0x78000: ${tagInfo.wfOk ? 'OK' : 'BAD CRC'}`);
       if (!tagInfo.wfOk && !allowBadWf) {
-        throw new Error('Waveform block (0x78000) has bad CRC! Aborting flash (download backup first).');
+        throw new Error('Waveform block (0x78000) has bad CRC! Use "Restore / Repair Waveform" below.');
       }
 
       const expected = before.slice();
@@ -222,16 +234,15 @@
         }
       }
 
-      onLog(`Plan: ${order.length} firmware sector(s) to write, ${nvEraseList.length} NV sector(s) to clear.`);
+      onLog(`Writing ${order.length} firmware sector(s), clearing ${nvEraseList.length} NV sector(s)...`);
 
-      if (apply && (order.length || nvEraseList.length)) {
+      if (order.length || nvEraseList.length) {
         imageVerified = false; protectionVerified = false; flash.allowWrites = true;
         await flash.unlock();
 
         for (let i = 0; i < nvEraseList.length; i++) {
           cancelled(signal);
-          const off = nvEraseList[i];
-          await flash.eraseSector(off);
+          await flash.eraseSector(nvEraseList[i]);
           progress({phase: 'Clearing Zigbee NV', done: i + 1, total: nvEraseList.length});
         }
         for (let i = 0; i < order.length; i++) {
@@ -278,5 +289,84 @@
     if (failure) { failure.backup = before; throw failure; }
   }
 
-  root.FirmwareFlash437 = {LIMIT, SIZE, inspect437Tag, validateBinary, installZBee437, digest, crc16Ccitt};
+  async function restoreFromBackup(reader, backupBytes, options = {}) {
+    const {signal, progress = () => {}, repairWaveform = false, onLog = () => {}} = options;
+    const srcInfo = inspect437Tag(backupBytes);
+    requireValue(srcInfo.is437, 'Selected backup file is NOT a 437Q-N 512 KiB dump');
+    if (repairWaveform) requireValue(srcInfo.wfOk, 'Donor backup waveform block (0x78000) does not have a valid CRC!');
+
+    const flash = new FlashSession(reader, {allowRestore: true, allowWaveformWrite: repairWaveform});
+    const touched = [];
+    let before = null, failure = null, imageVerified = true, protectionVerified = true;
+
+    try {
+      const bridge = await reader.bridge.status();
+      requireValue(bridge.version === '1.6', 'RP2040 bridge v1.6 required');
+      await reader.activate(options);
+      const jedec = hex(await flash.spi([0x9f], 3));
+      requireValue(ALLOWED_JEDEC.includes(jedec), `Unsupported flash JEDEC ${jedec}`);
+
+      const r1 = await flash.fullRead('Backup read 1', signal, progress);
+      const r2 = await flash.fullRead('Backup read 2', signal, progress);
+      requireValue((await inspectBackups(r1, r2)).valid, 'Pre-restore readback mismatch');
+      before = r1;
+
+      const curInfo = inspect437Tag(before);
+      requireValue(curInfo.is437, 'Connected tag is NOT a 437Q-N');
+
+      const expected = before.slice();
+      expected.set(backupBytes.subarray(0, 0x76000), 0);
+      if (repairWaveform) expected.set(backupBytes.subarray(0x78000, 0x7b000), 0x78000);
+
+      const order = [];
+      for (let off = SECTOR; off < 0x76000; off += SECTOR) {
+        if (!equal(before.subarray(off, off + SECTOR), expected.subarray(off, off + SECTOR))) order.push(off);
+      }
+      if (repairWaveform) {
+        for (let off = 0x78000; off < 0x7b000; off += SECTOR) {
+          if (!equal(before.subarray(off, off + SECTOR), expected.subarray(off, off + SECTOR))) order.push(off);
+        }
+      }
+      if (!equal(before.subarray(0, SECTOR), expected.subarray(0, SECTOR))) order.push(0);
+
+      onLog(`Restore plan: ${order.length} sector(s) (0x7B000..0x7FFFF preserved).`);
+      if (order.length) {
+        imageVerified = false; protectionVerified = false; flash.allowWrites = true;
+        await flash.unlock();
+        for (let i = 0; i < order.length; i++) {
+          cancelled(signal);
+          const off = order[i];
+          touched.push(off);
+          await flash.writeSector(off, expected.subarray(off, off + SECTOR), before.subarray(off, off + SECTOR));
+          progress({phase: 'Restoring backup', done: i + 1, total: order.length});
+        }
+        const after = await flash.fullRead('Verifying complete flash', signal, progress);
+        requireValue(equal(after, expected), 'Final restore verification mismatch!');
+        imageVerified = true;
+      }
+      return {backup: before, jedec, writtenSectors: order.length};
+    } catch (e) {
+      failure = e;
+      if (touched.length && before) {
+        try {
+          await reader.resynchronize();
+          for (const off of touched) await flash.writeSector(off, before.subarray(off, off + SECTOR), await flash.readSector(off));
+          imageVerified = true;
+        } catch (_) {}
+      }
+    } finally {
+      if (flash.protection !== null) {
+        try {
+          if (failure) await reader.resynchronize();
+          await flash.restoreProtection();
+          protectionVerified = true;
+        } catch (_) { protectionVerified = false; }
+      }
+      if (imageVerified && protectionVerified) await reader.restore();
+      else await reader.bridge.output(0x12);
+    }
+    if (failure) { failure.backup = before; throw failure; }
+  }
+
+  root.FirmwareFlash437 = {LIMIT, SIZE, inspect437Tag, validateBinary, installZBee437, restoreFromBackup, digest, crc16Ccitt};
 })(globalThis);
