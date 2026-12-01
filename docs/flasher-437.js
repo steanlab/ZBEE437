@@ -81,13 +81,14 @@
   }
 
   class FlashSession {
-    constructor(reader, {allowRestore = false, allowWaveformWrite = false} = {}) {
+    constructor(reader, {allowRestore = false, allowWaveformWrite = false, legacyRead = false} = {}) {
       this.reader = reader;
       this.protection = null;
       this.unlocked = false;
       this.allowWrites = false;
       this.allowRestore = allowRestore;
       this.allowWaveformWrite = allowWaveformWrite;
+      this.legacyRead = legacyRead;
     }
     isAllowed(addr, size) {
       if (this.allowRestore) {
@@ -153,7 +154,7 @@
         await this.setStatus(this.protection);
       }
     }
-    readSector(offset) { return this.spi([3, offset >> 16, (offset >> 8) & 255, offset & 255], SECTOR); }
+    readSector(offset) { return this.spi([3, offset >> 16, (offset >> 8) & 255, offset & 255], SECTOR, {legacyStatus: this.legacyRead}); }
     async eraseSector(offset) {
       await this.spi([6]);
       await this.spi([0x20, offset >> 16, (offset >> 8) & 255, offset & 255]);
@@ -185,9 +186,9 @@
   }
 
   async function installZBee437(reader, binBytes, options = {}) {
-    const {signal, progress = () => {}, wipeNv = false, allowNonZBee437 = false, allowBadWf = false, onLog = () => {}} = options;
+    const {signal, progress = () => {}, wipeNv = false, allowNonZBee437 = false, allowBadWf = false, legacyRead = false, onLog = () => {}} = options;
     const binary = await validateBinary(binBytes, {allowNonZBee437});
-    const flash = new FlashSession(reader);
+    const flash = new FlashSession(reader, {legacyRead});
     const touched = [];
     let before = null, failure = null, imageVerified = true, protectionVerified = true;
 
@@ -290,12 +291,12 @@
   }
 
   async function restoreFromBackup(reader, backupBytes, options = {}) {
-    const {signal, progress = () => {}, repairWaveform = false, onLog = () => {}} = options;
+    const {signal, progress = () => {}, repairWaveform = false, legacyRead = false, onLog = () => {}} = options;
     const srcInfo = inspect437Tag(backupBytes);
     requireValue(srcInfo.is437, 'Selected backup file is NOT a 437Q-N 512 KiB dump');
     if (repairWaveform) requireValue(srcInfo.wfOk, 'Donor backup waveform block (0x78000) does not have a valid CRC!');
 
-    const flash = new FlashSession(reader, {allowRestore: true, allowWaveformWrite: repairWaveform});
+    const flash = new FlashSession(reader, {allowRestore: true, allowWaveformWrite: repairWaveform, legacyRead});
     const touched = [];
     let before = null, failure = null, imageVerified = true, protectionVerified = true;
 

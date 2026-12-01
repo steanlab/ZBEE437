@@ -118,6 +118,9 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px}
         <input type="number" id="rpAct" value="3000" min="100" max="10000" step="100" style="width:90px">
         <label><input type="checkbox" id="rpReset" checked> Pulse GP2 NRST</label>
       </div>
+      <div class="row">
+        <label><input type="checkbox" id="rpLegacyRead"> Slow/reliable reads (bypass RP2040 fast block-read; use for diagnosing readback mismatches)</label>
+      </div>
     </div>
 
     <div class="card">
@@ -359,6 +362,7 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px}
         activationMs: Number($("rpAct").value),
         pulseReset: $("rpReset").checked,
         fullVerify: true,
+        legacyRead: $("rpLegacyRead").checked,
         progress: rpProgUpdate,
       });
       const info = inspect437Tag(res.data);
@@ -386,6 +390,7 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px}
         pulseReset: $("rpReset").checked,
         wipeNv: $("rpWipeNv").checked,
         allowNonZBee437: $("chkNonZBee").checked,
+        legacyRead: $("rpLegacyRead").checked,
         progress: rpProgUpdate,
         onLog: log,
       });
@@ -412,6 +417,7 @@ details>summary{cursor:pointer;font-weight:600;font-size:14px}
         activationMs: Number($("rpAct").value),
         pulseReset: $("rpReset").checked,
         repairWaveform: $("chkRepairWf").checked,
+        legacyRead: $("rpLegacyRead").checked,
         progress: rpProgUpdate,
         onLog: log,
       });
