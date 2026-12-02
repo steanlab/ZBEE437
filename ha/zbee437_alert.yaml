@@ -1,0 +1,151 @@
+blueprint:
+  name: ZBee437 — Alert & LED Notification
+  description: >
+    Shows an alert banner or flashes only the RGB LED (to save battery/EPD)
+    when a binary sensor turns ON.
+  domain: automation
+  input:
+    z2m_base_topic:
+      name: Zigbee2MQTT Base Topic
+      default: zigbee2mqtt
+      selector:
+        text:
+    device_name:
+      name: Tag Friendly Name in Zigbee2MQTT
+      selector:
+        text:
+    trigger_entity:
+      name: Monitored Binary Sensor
+      selector:
+        entity:
+          domain: binary_sensor
+    led_only_on_alert:
+      name: LED Only Mode (flash RGB LED without refreshing the 28s e-paper!)
+      default: false
+      selector:
+        boolean:
+    alert_icon:
+      name: Icon When Active (ON)
+      default: alert
+      selector:
+        select:
+          options: [alert, door_open, window_open, water_drop, flame, washer, lock, unlock, bell, trash]
+    ok_icon:
+      name: Icon When Normal (OFF)
+      default: check
+      selector:
+        select:
+          options: [check, door_closed, lock, home, none]
+    alert_title:
+      name: Alert Title (ON)
+      default: "ALERT"
+      selector:
+        text:
+    alert_text:
+      name: Alert Message (ON)
+      default: "Sensor triggered"
+      selector:
+        text:
+    alert_accent:
+      name: Alert Banner Colour (ON)
+      default: red
+      selector:
+        select:
+          options: [red, yellow, normal]
+    alert_led:
+      name: LED Blink Colour (ON)
+      default: red
+      selector:
+        select:
+          options: [off, red, yellow, green, blue]
+    ok_title:
+      name: Normal Title (OFF)
+      default: "OK"
+      selector:
+        text:
+    ok_text:
+      name: Normal Message (OFF)
+      default: "All clear"
+      selector:
+        text:
+    dark_mode:
+      name: Dark Theme (Invert)
+      default: false
+      selector:
+        boolean:
+
+mode: restart
+
+variables:
+  base_topic: !input z2m_base_topic
+  dev_name: !input device_name
+  led_only: !input led_only_on_alert
+  a_icon: !input alert_icon
+  o_icon: !input ok_icon
+  a_title: !input alert_title
+  a_text: !input alert_text
+  a_accent: !input alert_accent
+  a_led: !input alert_led
+  o_title: !input ok_title
+  o_text: !input ok_text
+  invert_flag: !input dark_mode
+
+triggers:
+  - trigger: state
+    entity_id: !input trigger_entity
+    to: "on"
+    not_from: ["unknown", "unavailable"]
+    id: turned_on
+  - trigger: state
+    entity_id: !input trigger_entity
+    to: "off"
+    not_from: ["unknown", "unavailable"]
+    id: turned_off
+
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: turned_on
+        sequence:
+          - action: mqtt.publish
+            data:
+              topic: "{{ base_topic }}/{{ dev_name }}/set"
+              payload: >
+                {% if led_only %}
+                  {{ {'notify_led': a_led} | to_json }}
+                {% else %}
+                  {{ {
+                    'layout': 'alert',
+                    'icon': a_icon,
+                    'line1': a_title,
+                    'line2': a_text,
+                    'line3': 'Time: ' ~ now().strftime('%H:%M'),
+                    'line4': '',
+                    'accent': a_accent,
+                    'notify_led': a_led,
+                    'invert': invert_flag
+                  } | to_json }}
+                {% endif %}
+      - conditions:
+          - condition: trigger
+            id: turned_off
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ not led_only }}"
+            then:
+              - action: mqtt.publish
+                data:
+                  topic: "{{ base_topic }}/{{ dev_name }}/set"
+                  payload: >
+                    {{ {
+                      'layout': 'alert',
+                      'icon': o_icon,
+                      'line1': o_title,
+                      'line2': o_text,
+                      'line3': 'Time: ' ~ now().strftime('%H:%M'),
+                      'line4': '',
+                      'accent': 'normal',
+                      'invert': invert_flag
+                    } | to_json }}

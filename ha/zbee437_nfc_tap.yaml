@@ -1,0 +1,51 @@
+blueprint:
+  name: ZBee437 — NFC Tap Action
+  description: >
+    Triggers a Home Assistant action when you tap the ZBee437 tag with a phone
+    (NFC tap sends a Zigbee On/Off toggle event) and confirms with the tag LED.
+  domain: automation
+  input:
+    z2m_base_topic:
+      name: Zigbee2MQTT Base Topic
+      default: zigbee2mqtt
+      selector:
+        text:
+    device_name:
+      name: Tag Friendly Name in Zigbee2MQTT
+      selector:
+        text:
+    led_confirm:
+      name: Confirmation LED Colour
+      default: green
+      selector:
+        select:
+          options: [off, green, yellow, blue, red]
+    tap_action:
+      name: Action on NFC Tap
+      selector:
+        action:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  base_topic: !input z2m_base_topic
+  dev_name: !input device_name
+  led_col: !input led_confirm
+
+triggers:
+  - trigger: mqtt
+    topic: "{{ base_topic }}/{{ dev_name }}/action"
+    payload: "toggle"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ led_col != 'off' }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "{{ base_topic }}/{{ dev_name }}/set"
+          payload: "{{ {'notify_led': led_col} | to_json }}"
+  - choose: []
+    default: !input tap_action

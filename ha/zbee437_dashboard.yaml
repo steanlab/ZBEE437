@@ -1,0 +1,145 @@
+blueprint:
+  name: ZBee437 — 4-Tile Dashboard (E-Paper Safe)
+  description: >
+    Displays up to 4 Home Assistant entities on the 4.37" ZBee437 panel
+    (supports 0/90/180/270 rotation) with interval throttling and threshold accent.
+  domain: automation
+  input:
+    z2m_base_topic:
+      name: Zigbee2MQTT Base Topic
+      default: zigbee2mqtt
+      selector:
+        text:
+    device_name:
+      name: Tag Friendly Name in Zigbee2MQTT
+      selector:
+        text:
+    rotation:
+      name: Screen Rotation
+      default: "0"
+      selector:
+        select:
+          options: ["0", "90", "180", "270"]
+    tile1_label:
+      name: Tile 1 Label (Accent Tile)
+      default: Room
+      selector:
+        text:
+    tile1_entity:
+      name: Tile 1 Entity
+      selector:
+        entity:
+    tile2_label:
+      name: Tile 2 Label
+      default: Humidity
+      selector:
+        text:
+    tile2_entity:
+      name: Tile 2 Entity
+      default: ""
+      selector:
+        entity:
+    tile3_label:
+      name: Tile 3 Label
+      default: Power
+      selector:
+        text:
+    tile3_entity:
+      name: Tile 3 Entity
+      default: ""
+      selector:
+        entity:
+    tile4_label:
+      name: Tile 4 Label
+      default: Status
+      selector:
+        text:
+    tile4_entity:
+      name: Tile 4 Entity
+      default: ""
+      selector:
+        entity:
+    alert_threshold:
+      name: Tile 1 High Threshold (optional, highlights Tile 1 in red)
+      default: 999999
+      selector:
+        number:
+          min: -1000
+          max: 999999
+          step: 0.1
+    min_interval_minutes:
+      name: Minimum Refresh Interval (minutes)
+      default: 15
+      selector:
+        number:
+          min: 5
+          max: 240
+          unit_of_measurement: min
+    dark_mode:
+      name: Dark Theme (Invert)
+      default: false
+      selector:
+        boolean:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  base_topic: !input z2m_base_topic
+  dev_name: !input device_name
+  rot_val: !input rotation
+  t1_lbl: !input tile1_label
+  t1_ent: !input tile1_entity
+  t2_lbl: !input tile2_label
+  t2_ent: !input tile2_entity
+  t3_lbl: !input tile3_label
+  t3_ent: !input tile3_entity
+  t4_lbl: !input tile4_label
+  t4_ent: !input tile4_entity
+  thr: !input alert_threshold
+  min_mins: !input min_interval_minutes
+  invert_flag: !input dark_mode
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+    id: poll_tick
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+
+conditions:
+  - condition: template
+    value_template: >
+      {% if trigger.id == 'ha_start' %}
+        true
+      {% else %}
+        {{ this.attributes.last_triggered is none or
+           (now() - this.attributes.last_triggered).total_seconds() >= (min_mins | int(15) * 60 - 15) }}
+      {% endif %}
+
+actions:
+  - action: mqtt.publish
+    data:
+      topic: "{{ base_topic }}/{{ dev_name }}/set"
+      payload: >
+        {% macro fmt(lbl, ent) -%}
+          {%- if ent and states(ent) not in ['unknown', 'unavailable', 'none', ''] -%}
+            {%- set u = state_attr(ent, 'unit_of_measurement') or '' -%}
+            {{ lbl ~ '|' ~ states(ent) ~ u }}
+          {%- else -%}
+            {{ '' }}
+          {%- endif -%}
+        {%- endmacro %}
+        {% set v1 = states(t1_ent) | float(none) %}
+        {% set ac = 'red' if (v1 is not none and v1 >= (thr | float(999999))) else 'normal' %}
+        {{ {
+          'layout': 'dashboard',
+          'rotation': rot_val,
+          'line1': fmt(t1_lbl, t1_ent),
+          'line2': fmt(t2_lbl, t2_ent),
+          'line3': fmt(t3_lbl, t3_ent),
+          'line4': fmt(t4_lbl, t4_ent),
+          'accent': ac,
+          'invert': invert_flag
+        } | to_json }}

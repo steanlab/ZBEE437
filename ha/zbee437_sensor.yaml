@@ -1,0 +1,170 @@
+blueprint:
+  name: ZBee437 — Smart Sensor Display (E-Paper Safe)
+  description: >
+    Displays 1 or 2 sensors on a 4.37" ZBee437 tag via Zigbee2MQTT with
+    delta hysteresis, interval throttling, and optional room-presence gating
+    to maximize Li-CFx battery and EPD lifespan.
+  domain: automation
+  input:
+    z2m_base_topic:
+      name: Zigbee2MQTT Base Topic
+      default: zigbee2mqtt
+      selector:
+        text:
+    device_name:
+      name: Tag Friendly Name in Zigbee2MQTT
+      selector:
+        text:
+    title:
+      name: Header Title
+      default: Room
+      selector:
+        text:
+    icon:
+      name: Icon
+      default: thermometer
+      selector:
+        select:
+          options:
+            - none
+            - thermometer
+            - humidity
+            - sun
+            - cloud
+            - rain
+            - snow
+            - flame
+            - water_drop
+            - wifi
+            - plug
+            - lightbulb
+            - home
+    primary_sensor:
+      name: Primary Sensor (Big Value)
+      selector:
+        entity:
+          domain: sensor
+    secondary_sensor:
+      name: Secondary Sensor (Optional)
+      default: ""
+      selector:
+        entity:
+          domain: sensor
+    secondary_prefix:
+      name: Secondary Sensor Prefix
+      default: "Humidity:"
+      selector:
+        text:
+    presence_sensor:
+      name: Room Presence / Motion Sensor (Optional — skip updates when room is empty)
+      default: ""
+      selector:
+        entity:
+          domain: binary_sensor
+    min_delta:
+      name: Minimum Primary Value Change (hysteresis)
+      description: Ignore tiny fluctuations like 0.1 C (set 0 to disable).
+      default: 0.5
+      selector:
+        number:
+          min: 0
+          max: 50
+          step: 0.1
+    min_interval_minutes:
+      name: Minimum Refresh Interval (minutes)
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 240
+          unit_of_measurement: min
+    accent:
+      name: Accent Colour
+      default: normal
+      selector:
+        select:
+          options:
+            - normal
+            - yellow
+            - red
+    dark_mode:
+      name: Dark Theme (Invert)
+      default: false
+      selector:
+        boolean:
+
+mode: single
+max_exceeded: silent
+
+variables:
+  base_topic: !input z2m_base_topic
+  dev_name: !input device_name
+  title_txt: !input title
+  icon_name: !input icon
+  primary_ent: !input primary_sensor
+  secondary_ent: !input secondary_sensor
+  sec_prefix: !input secondary_prefix
+  pres_ent: !input presence_sensor
+  delta_thr: !input min_delta
+  min_mins: !input min_interval_minutes
+  accent_col: !input accent
+  invert_flag: !input dark_mode
+
+triggers:
+  - trigger: state
+    entity_id: !input primary_sensor
+    id: sensor_change
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+
+conditions:
+  - condition: template
+    value_template: "{{ states(primary_ent) not in ['unknown', 'unavailable', 'none', ''] }}"
+  - condition: template
+    value_template: >
+      {% if pres_ent %}
+        {{ is_state(pres_ent, 'on') }}
+      {% else %}
+        true
+      {% endif %}
+  - condition: template
+    value_template: >
+      {% if trigger.id == 'ha_start' %}
+        true
+      {% else %}
+        {% set time_ok = this.attributes.last_triggered is none or
+           (now() - this.attributes.last_triggered).total_seconds() >= (min_mins | int(30) * 60) %}
+        {% set old_v = trigger.from_state.state | float(none) if trigger.from_state is defined and trigger.from_state else none %}
+        {% set new_v = trigger.to_state.state | float(none) if trigger.to_state is defined and trigger.to_state else none %}
+        {% if old_v is not none and new_v is not none and (delta_thr | float(0)) > 0 %}
+          {{ time_ok and ((new_v - old_v) | abs >= (delta_thr | float)) }}
+        {% else %}
+          {{ time_ok }}
+        {% endif %}
+      {% endif %}
+
+actions:
+  - action: mqtt.publish
+    data:
+      topic: "{{ base_topic }}/{{ dev_name }}/set"
+      payload: >
+        {% set p_val = states(primary_ent) %}
+        {% set p_unit = state_attr(primary_ent, 'unit_of_measurement') or '' %}
+        {% set l1 = (p_val ~ p_unit) %}
+        {% if secondary_ent and states(secondary_ent) not in ['unknown', 'unavailable', 'none', ''] %}
+          {% set s_unit = state_attr(secondary_ent, 'unit_of_measurement') or '' %}
+          {% set l3 = (sec_prefix ~ ' ' ~ states(secondary_ent) ~ s_unit) | trim %}
+        {% else %}
+          {% set l3 = '' %}
+        {% endif %}
+        {{ {
+          'layout': 'sensor',
+          'icon': icon_name,
+          'line1': l1,
+          'line2': title_txt,
+          'line3': l3,
+          'line4': '',
+          'accent': accent_col,
+          'invert': invert_flag
+        } | to_json }}
