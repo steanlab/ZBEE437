@@ -1,0 +1,15 @@
+[
+  {
+    "fileName": "1141-8437-59003001-ZBee437.zigbee",
+    "fileVersion": 1493184513,
+    "fileSize": 186690,
+    "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.0/1141-8437-59003001-ZBee437.zigbee",
+    "imageType": 33847,
+    "manufacturerCode": 4417,
+    "manufacturerName": [
+      "steanlab"
+    ],
+    "modelId": "ZBee437",
+    "sha512": "cc6a2e91130afc6c4d4333227ce36c16abf030c66a12c59886fa57a05f91576e71651a574d3d9c9e2bde0abdff439cdacfdd401973c38659fc80135cfc5d15c0"
+  }
+]
