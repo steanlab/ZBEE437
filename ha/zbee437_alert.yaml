@@ -41,13 +41,13 @@ blueprint:
       default: alert
       selector:
         select:
-          options: [alert, water_drop, flame, door_open, window_open, motion, garage, lock, unlock, washer, battery_low, bell, mail, trash]
+          options: ["alert", "water_drop", "flame", "door_open", "window_open", "motion", "garage", "lock", "unlock", "washer", "battery_low", "bell", "mail", "trash"]
     ok_icon:
       name: Icon When Normal (OFF)
       default: check
       selector:
         select:
-          options: [check, door_closed, lock, home, battery_full, none]
+          options: ["check", "door_closed", "lock", "home", "battery_full", "none"]
     alert_title:
       name: Alert Headline (ON — put the specific event, not generic ALERT)
       default: "DOOR OPEN"
@@ -63,13 +63,13 @@ blueprint:
       default: red
       selector:
         select:
-          options: [red, yellow, normal]
+          options: ["red", "yellow", "normal"]
     alert_led:
       name: LED Blink Color (ON)
       default: red
       selector:
         select:
-          options: [off, red, yellow, green, blue]
+          options: ["off", "red", "yellow", "green", "blue"]
     ok_title:
       name: Normal Headline (OFF)
       default: "CLOSED"
