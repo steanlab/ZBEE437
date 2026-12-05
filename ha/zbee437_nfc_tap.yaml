@@ -15,11 +15,11 @@ blueprint:
       selector:
         text:
     led_confirm:
-      name: Confirmation LED Colour
+      name: Confirmation LED Color
       default: green
       selector:
         select:
-          options: [off, green, yellow, blue, red]
+          options: ["off", "green", "yellow", "blue", "red"]
     tap_action:
       name: Action on NFC Tap
       selector:
