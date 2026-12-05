@@ -14,16 +14,16 @@
     ]
   },
   {
-    "fileName": "1141-8437-40353001-ZBee437.zigbee",
-    "fileVersion": 1077227521,
-    "fileSize": 186690,
-    "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.0/1141-8437-40353001-ZBee437.zigbee",
+    "fileName": "1141-8437-59013001-ZBee437.zigbee",
+    "fileVersion": 1493250049,
+    "fileSize": 185730,
+    "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.1/1141-8437-59013001-ZBee437.zigbee",
     "imageType": 33847,
     "manufacturerCode": 4417,
     "manufacturerName": [
       "steanlab"
     ],
     "modelId": "ZBee437",
-    "sha512": "a7a2ff007922b390fe2cd4b00ecba4787cb0721791c04d72e3ec2660a0e33880e431f96205db7791e6e0a05a5ed32e4a747e613e813b1259eb366ae4e3a0e3a9"
+    "sha512": "48e7696faf30bd1107dbaeb0bf227c82cc29e21592f20cf2ab3ca8fab92d8417cd4731873a61f60b1ba9522ff1709379a342fd4bb3fa06f2cc06b2ba8c957ace"
   }
 ]
