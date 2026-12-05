@@ -152,6 +152,20 @@ const resolveIconId = (val) => {
     return Object.hasOwn(ICON_BY_NAME, clean) ? ICON_BY_NAME[clean] : 0;
 };
 
+const encodeInlineIcon = (str) => str.replace(/^\[([a-z0-9_:-]+)\]\s*/i, (full, name) => {
+    const id = resolveIconId(name);
+    return id > 0 ? String.fromCharCode(0x1C, 0x40 + id) : full;
+});
+
+const decodeInlineIcon = (str) => {
+    if (typeof str === 'string' && str.length >= 2 && str.charCodeAt(0) === 0x1C) {
+        const id = str.charCodeAt(1) - 0x40;
+        const name = ICON_BY_VALUE[id];
+        if (name) return `[${name}] ${str.slice(2)}`;
+    }
+    return str;
+};
+
 const normalizeText = (rawVal, maxChars) => {
     if (rawVal === null || rawVal === undefined) return '';
     return Array.from(String(rawVal)).slice(0, maxChars).join('');
@@ -186,7 +200,7 @@ function zbee437Panel() {
             convert: (_model, msg) => {
                 const result = {};
                 for (const key of LINE_KEYS) {
-                    if (msg.data[key] !== undefined) result[key] = msg.data[key];
+                    if (msg.data[key] !== undefined) result[key] = decodeInlineIcon(msg.data[key]);
                 }
                 if (msg.data.accent !== undefined) result.accent = ACCENT_BY_VALUE[msg.data.accent] ?? 'normal';
                 if (msg.data.panelTimeouts !== undefined) result.panel_timeouts = msg.data.panelTimeouts;
@@ -262,9 +276,9 @@ function zbee437Panel() {
                         entries.push(['line4', str]);
                         state.line4 = str;
                     } else {
-                        const str = normalizeText(rawVal, k === 'line1' ? MAX_LINE1_LEN : MAX_LINE_LEN);
-                        entries.push([k, str]);
-                        state[k] = str;
+                        const displayStr = normalizeText(rawVal, k === 'line1' ? MAX_LINE1_LEN : MAX_LINE_LEN);
+                        entries.push([k, encodeInlineIcon(displayStr)]);
+                        state[k] = displayStr;
                     }
                 }
 
@@ -375,11 +389,11 @@ function zbee437Panel() {
     const exposesList = [
         e.enum('layout', ea.ALL, Object.keys(LAYOUT_BY_NAME)).withDescription('Display layout mode'),
         e.enum('rotation', ea.ALL, Object.keys(ROTATION_BY_NAME)).withDescription('Screen rotation (degrees)'),
-        e.enum('icon', ea.ALL, Object.keys(ICON_BY_NAME)).withDescription('Icon for sensor/alert layouts'),
-        e.text('line1', ea.ALL).withDescription('classic: Line 1 | sensor: Big value | alert: Banner | qr: Payload (<=106B) | dashboard: Label|Value'),
-        e.text('line2', ea.ALL).withDescription('classic: Line 2 | sensor: Header | alert: Body 1 | qr: Caption | chart: Big value | dashboard: Tile 2'),
-        e.text('line3', ea.ALL).withDescription('classic: Line 3 | sensor: Subtitle | alert: Body 2 | chart: Footer | dashboard: Tile 3'),
-        e.text('line4', ea.ALL).withDescription('classic: Line 4 | sensor: Footer | alert: Body 3 | chart: Numeric array | dashboard: Tile 4'),
+        e.enum('icon', ea.ALL, Object.keys(ICON_BY_NAME)).withDescription('Default icon for sensor/alert layouts'),
+        e.text('line1', ea.ALL).withDescription('Optional [icon] prefix + text or Label|Value'),
+        e.text('line2', ea.ALL).withDescription('Optional [icon] prefix + text or Label|Value'),
+        e.text('line3', ea.ALL).withDescription('Optional [icon] prefix + text or Label|Value'),
+        e.text('line4', ea.ALL).withDescription('Optional [icon] prefix + text, Label|Value, or chart array'),
         e.enum('accent', ea.ALL, ['normal', 'yellow', 'red']).withDescription('Accent / text color'),
         e.binary('invert', ea.ALL, true, false).withDescription('Dark theme'),
         e.enum('notify_led', ea.SET, ['off', 'red', 'green', 'blue', 'yellow']).withDescription('One-shot pulse-blink LED alert (5 s)'),
