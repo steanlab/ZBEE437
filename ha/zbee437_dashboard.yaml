@@ -1,8 +1,9 @@
 blueprint:
-  name: ZBee437 — 4-Tile Dashboard (E-Paper Safe)
+  name: ZBee437 — Adaptive Dashboard (2 to 4 Tiles, E-Paper Safe)
   description: >
-    Displays up to 4 Home Assistant entities on the 4.37" ZBee437 panel
-    (supports 0/90/180/270 rotation) with interval throttling and threshold accent.
+    Displays 1 to 4 Home Assistant entities on the 4.37" ZBee437 panel.
+    Leave tiles 3 or 4 empty to automatically expand remaining tiles to full height.
+    Supports per-tile inline icons, smart state formatting, rotation, and throttling.
   domain: automation
   input:
     z2m_base_topic:
@@ -20,8 +21,14 @@ blueprint:
       selector:
         select:
           options: ["0", "90", "180", "270"]
+    tile1_icon:
+      name: Tile 1 Icon (Primary / Accent Tile)
+      default: thermometer
+      selector:
+        select:
+          options: [none, thermometer, humidity, door_open, door_closed, window_open, lock, unlock, sun, cloud, rain, snow, trash, washer, water_drop, flame, wifi, battery_low, battery_full, alert, check, cross, bell, lightbulb, plug, home, motion, garage, fan, air, moon, mail, energy]
     tile1_label:
-      name: Tile 1 Label (Accent Tile)
+      name: Tile 1 Label
       default: Room
       selector:
         text:
@@ -29,44 +36,74 @@ blueprint:
       name: Tile 1 Entity
       selector:
         entity:
+    tile2_icon:
+      name: Tile 2 Icon
+      default: humidity
+      selector:
+        select:
+          options: [none, thermometer, humidity, door_open, door_closed, window_open, lock, unlock, sun, cloud, rain, snow, trash, washer, water_drop, flame, wifi, battery_low, battery_full, alert, check, cross, bell, lightbulb, plug, home, motion, garage, fan, air, moon, mail, energy]
     tile2_label:
       name: Tile 2 Label
       default: Humidity
       selector:
         text:
     tile2_entity:
-      name: Tile 2 Entity
+      name: Tile 2 Entity (Optional)
       default: ""
       selector:
         entity:
+    tile3_icon:
+      name: Tile 3 Icon
+      default: air
+      selector:
+        select:
+          options: [none, thermometer, humidity, door_open, door_closed, window_open, lock, unlock, sun, cloud, rain, snow, trash, washer, water_drop, flame, wifi, battery_low, battery_full, alert, check, cross, bell, lightbulb, plug, home, motion, garage, fan, air, moon, mail, energy]
     tile3_label:
       name: Tile 3 Label
-      default: Power
+      default: CO2
       selector:
         text:
     tile3_entity:
-      name: Tile 3 Entity
+      name: Tile 3 Entity (Optional — leave blank for 2-tile mode)
       default: ""
       selector:
         entity:
+    tile4_icon:
+      name: Tile 4 Icon
+      default: energy
+      selector:
+        select:
+          options: [none, thermometer, humidity, door_open, door_closed, window_open, lock, unlock, sun, cloud, rain, snow, trash, washer, water_drop, flame, wifi, battery_low, battery_full, alert, check, cross, bell, lightbulb, plug, home, motion, garage, fan, air, moon, mail, energy]
     tile4_label:
       name: Tile 4 Label
-      default: Status
+      default: Power
       selector:
         text:
     tile4_entity:
-      name: Tile 4 Entity
+      name: Tile 4 Entity (Optional — leave blank for 3-tile mode)
       default: ""
       selector:
         entity:
+    presence_sensor:
+      name: Room Presence / Motion Sensor (Optional)
+      default: ""
+      selector:
+        entity:
+          domain: binary_sensor
     alert_threshold:
-      name: Tile 1 High Threshold (optional, highlights Tile 1 in red)
+      name: Tile 1 High Threshold (optional)
       default: 999999
       selector:
         number:
           min: -1000
           max: 999999
           step: 0.1
+    threshold_accent:
+      name: Tile 1 Threshold Accent Color
+      default: red
+      selector:
+        select:
+          options: [red, yellow]
     min_interval_minutes:
       name: Minimum Refresh Interval (minutes)
       default: 15
@@ -88,19 +125,28 @@ variables:
   base_topic: !input z2m_base_topic
   dev_name: !input device_name
   rot_val: !input rotation
+  t1_ic: !input tile1_icon
   t1_lbl: !input tile1_label
   t1_ent: !input tile1_entity
+  t2_ic: !input tile2_icon
   t2_lbl: !input tile2_label
   t2_ent: !input tile2_entity
+  t3_ic: !input tile3_icon
   t3_lbl: !input tile3_label
   t3_ent: !input tile3_entity
+  t4_ic: !input tile4_icon
   t4_lbl: !input tile4_label
   t4_ent: !input tile4_entity
+  pres_ent: !input presence_sensor
   thr: !input alert_threshold
+  thr_col: !input threshold_accent
   min_mins: !input min_interval_minutes
   invert_flag: !input dark_mode
 
 triggers:
+  - trigger: state
+    entity_id: !input tile1_entity
+    id: t1_change
   - trigger: time_pattern
     minutes: "/5"
     id: poll_tick
@@ -109,6 +155,13 @@ triggers:
     id: ha_start
 
 conditions:
+  - condition: template
+    value_template: >
+      {% if pres_ent %}
+        {{ is_state(pres_ent, 'on') }}
+      {% else %}
+        true
+      {% endif %}
   - condition: template
     value_template: >
       {% if trigger.id == 'ha_start' %}
@@ -123,23 +176,37 @@ actions:
     data:
       topic: "{{ base_topic }}/{{ dev_name }}/set"
       payload: >
-        {% macro fmt(lbl, ent) -%}
+        {% set state_map = {
+          'on': 'On', 'off': 'Off', 'open': 'Open', 'closed': 'Closed',
+          'locked': 'Locked', 'unlocked': 'Open', 'home': 'Home', 'not_home': 'Away',
+          'detected': 'Motion', 'clear': 'Clear', 'wet': 'Wet!', 'dry': 'Dry'
+        } %}
+        {% macro fmt(ic, lbl, ent) -%}
           {%- if ent and states(ent) not in ['unknown', 'unavailable', 'none', ''] -%}
+            {%- set raw = states(ent) -%}
+            {%- set num = raw | float(none) -%}
             {%- set u = state_attr(ent, 'unit_of_measurement') or '' -%}
-            {{ lbl ~ '|' ~ states(ent) ~ u }}
+            {%- if num is not none -%}
+              {%- set val = (num | round(0) | int) if (num | abs >= 100 or num == (num | round(0))) else (num | round(1)) -%}
+              {%- set txt = (val ~ u) | trim -%}
+            {%- else -%}
+              {%- set txt = state_map[raw] | default(raw) -%}
+            {%- endif -%}
+            {%- set pfx = ('[' ~ ic ~ '] ') if ic != 'none' else '' -%}
+            {{ pfx ~ lbl ~ '|' ~ txt }}
           {%- else -%}
             {{ '' }}
           {%- endif -%}
         {%- endmacro %}
         {% set v1 = states(t1_ent) | float(none) %}
-        {% set ac = 'red' if (v1 is not none and v1 >= (thr | float(999999))) else 'normal' %}
+        {% set ac = thr_col if (v1 is not none and v1 >= (thr | float(999999))) else 'normal' %}
         {{ {
           'layout': 'dashboard',
           'rotation': rot_val,
-          'line1': fmt(t1_lbl, t1_ent),
-          'line2': fmt(t2_lbl, t2_ent),
-          'line3': fmt(t3_lbl, t3_ent),
-          'line4': fmt(t4_lbl, t4_ent),
+          'line1': fmt(t1_ic, t1_lbl, t1_ent),
+          'line2': fmt(t2_ic, t2_lbl, t2_ent),
+          'line3': fmt(t3_ic, t3_lbl, t3_ent),
+          'line4': fmt(t4_ic, t4_lbl, t4_ent),
           'accent': ac,
           'invert': invert_flag
         } | to_json }}

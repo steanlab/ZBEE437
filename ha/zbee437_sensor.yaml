@@ -1,9 +1,9 @@
 blueprint:
   name: ZBee437 — Smart Sensor Display (E-Paper Safe)
   description: >
-    Displays 1 or 2 sensors on a 4.37" ZBee437 tag via Zigbee2MQTT with
-    delta hysteresis, interval throttling, and optional room-presence gating
-    to maximize Li-CFx battery and EPD lifespan.
+    Displays 1 or 2 sensors on the 4.37" ZBee437 tag with clean rounding,
+    inline secondary icon, update timestamp, dynamic threshold alert color,
+    delta hysteresis, and optional room-presence gating.
   domain: automation
   input:
     z2m_base_topic:
@@ -15,13 +15,19 @@ blueprint:
       name: Tag Friendly Name in Zigbee2MQTT
       selector:
         text:
+    rotation:
+      name: Screen Rotation
+      default: "0"
+      selector:
+        select:
+          options: ["0", "90", "180", "270"]
     title:
       name: Header Title
       default: Room
       selector:
         text:
     icon:
-      name: Icon
+      name: Primary Icon
       default: thermometer
       selector:
         select:
@@ -29,6 +35,9 @@ blueprint:
             - none
             - thermometer
             - humidity
+            - air
+            - energy
+            - plug
             - sun
             - cloud
             - rain
@@ -36,34 +45,59 @@ blueprint:
             - flame
             - water_drop
             - wifi
-            - plug
             - lightbulb
             - home
+            - fan
+            - moon
+            - battery_full
+            - battery_low
+            - alert
     primary_sensor:
-      name: Primary Sensor (Big Value)
+      name: Primary Sensor (Hero Value)
       selector:
         entity:
           domain: sensor
+    primary_decimals:
+      name: Primary Value Decimal Places
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 2
+          step: 1
     secondary_sensor:
       name: Secondary Sensor (Optional)
       default: ""
       selector:
         entity:
           domain: sensor
-    secondary_prefix:
-      name: Secondary Sensor Prefix
-      default: "Humidity:"
+    secondary_icon:
+      name: Secondary Line Inline Icon
+      default: humidity
       selector:
-        text:
+        select:
+          options:
+            - none
+            - humidity
+            - thermometer
+            - air
+            - energy
+            - plug
+            - battery_full
+            - battery_low
+            - sun
+            - cloud
+            - fan
+            - water_drop
+            - wifi
     presence_sensor:
-      name: Room Presence / Motion Sensor (Optional — skip updates when room is empty)
+      name: Room Presence / Motion Sensor (Optional — skip updates when empty)
       default: ""
       selector:
         entity:
           domain: binary_sensor
     min_delta:
       name: Minimum Primary Value Change (hysteresis)
-      description: Ignore tiny fluctuations like 0.1 C (set 0 to disable).
       default: 0.5
       selector:
         number:
@@ -78,8 +112,16 @@ blueprint:
           min: 5
           max: 240
           unit_of_measurement: min
+    alert_threshold:
+      name: High Threshold (switches accent to red when exceeded)
+      default: 999999
+      selector:
+        number:
+          min: -1000
+          max: 999999
+          step: 0.1
     accent:
-      name: Accent Colour
+      name: Normal Accent Style
       default: normal
       selector:
         select:
@@ -99,14 +141,17 @@ max_exceeded: silent
 variables:
   base_topic: !input z2m_base_topic
   dev_name: !input device_name
+  rot_val: !input rotation
   title_txt: !input title
   icon_name: !input icon
   primary_ent: !input primary_sensor
+  p_dec: !input primary_decimals
   secondary_ent: !input secondary_sensor
-  sec_prefix: !input secondary_prefix
+  sec_icon: !input secondary_icon
   pres_ent: !input presence_sensor
   delta_thr: !input min_delta
   min_mins: !input min_interval_minutes
+  thr_val: !input alert_threshold
   accent_col: !input accent
   invert_flag: !input dark_mode
 
@@ -149,22 +194,39 @@ actions:
     data:
       topic: "{{ base_topic }}/{{ dev_name }}/set"
       payload: >
-        {% set p_val = states(primary_ent) %}
+        {% set p_raw = states(primary_ent) %}
+        {% set p_num = p_raw | float(none) %}
         {% set p_unit = state_attr(primary_ent, 'unit_of_measurement') or '' %}
-        {% set l1 = (p_val ~ p_unit) %}
+        {% if p_num is not none %}
+          {% set d = p_dec | int(1) %}
+          {% set p_fmt = (p_num | round(0) | int) if d == 0 else (p_num | round(d)) %}
+          {% set l1 = (p_fmt ~ p_unit) | trim %}
+        {% else %}
+          {% set l1 = p_raw %}
+        {% endif %}
         {% if secondary_ent and states(secondary_ent) not in ['unknown', 'unavailable', 'none', ''] %}
+          {% set s_raw = states(secondary_ent) %}
+          {% set s_num = s_raw | float(none) %}
           {% set s_unit = state_attr(secondary_ent, 'unit_of_measurement') or '' %}
-          {% set l3 = (sec_prefix ~ ' ' ~ states(secondary_ent) ~ s_unit) | trim %}
+          {% if s_num is not none %}
+            {% set s_fmt = (s_num | round(0) | int) if (s_num | abs >= 100 or s_num == (s_num | round(0))) else (s_num | round(1)) %}
+            {% set s_val = (s_fmt ~ s_unit) | trim %}
+          {% else %}
+            {% set s_val = s_raw %}
+          {% endif %}
+          {% set l3 = (('[' ~ sec_icon ~ '] ') if sec_icon != 'none' else '') ~ s_val %}
         {% else %}
           {% set l3 = '' %}
         {% endif %}
+        {% set ac = 'red' if (p_num is not none and p_num >= (thr_val | float(999999))) else accent_col %}
         {{ {
           'layout': 'sensor',
+          'rotation': rot_val,
           'icon': icon_name,
           'line1': l1,
           'line2': title_txt,
           'line3': l3,
-          'line4': '',
-          'accent': accent_col,
+          'line4': now().strftime('%H:%M'),
+          'accent': ac,
           'invert': invert_flag
         } | to_json }}
