@@ -25,5 +25,47 @@
     ],
     "modelId": "ZBee437",
     "sha512": "ea0ddbff4fcc72adeea18ef53e1fadb38ae4c0917bc324c0d40bf4c1dd2c4961b34eec250681e9e75f68467b4614bfab92ad799d5cbd1ab5ad7d96b53a778cc9"
+  },
+  {
+    "fileName": "ZBee213-Pro-JD79656-v0.2.0.zigbee",
+    "fileVersion": 1375744001,
+    "fileSize": 179314,
+    "url": "https://github.com/steanlab/ZBee213/releases/download/v0.2.0/ZBee213-Pro-JD79656-v0.2.0.zigbee",
+    "imageType": 33299,
+    "manufacturerCode": 4417,
+    "sha512": "a413294b53df7d5fa637ffb80ddfb718c1ca735dbec79eef92c97b2accc79037b38e6cd1ee5857f72c04e13604a11fcaf432cbac600c3fa572920fa98dcd739d",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee213",
+    "manufacturerName": [
+      "steanlab"
+    ]
+  },
+  {
+    "fileName": "ZBee213-SSD1680-v0.2.0.zigbee",
+    "fileVersion": 1375744001,
+    "fileSize": 179442,
+    "url": "https://github.com/steanlab/ZBee213/releases/download/v0.2.0/ZBee213-SSD1680-v0.2.0.zigbee",
+    "imageType": 33300,
+    "manufacturerCode": 4417,
+    "sha512": "4379d293dd13a627d24223bec9f85923d028e436f1747657b5a2ce42be59049b00bef31d0c93ee07d27defceca2415d8ebb915e892de84a128009ace125d64ea",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee213",
+    "manufacturerName": [
+      "steanlab"
+    ]
+  },
+  {
+    "fileName": "ZBee213-UC-v0.2.0.zigbee",
+    "fileVersion": 1375744001,
+    "fileSize": 178882,
+    "url": "https://github.com/steanlab/ZBee213/releases/download/v0.2.0/ZBee213-UC-v0.2.0.zigbee",
+    "imageType": 33301,
+    "manufacturerCode": 4417,
+    "sha512": "bb35ed49c8a2c91e1fa5cf7e5e25c58ad6de652798a504f3f3723e906a7ba8fbccb529389b3b91f13aecfc9b10ba3ddab1c0e867074cc29a8ff221fcdeab1a40",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee213",
+    "manufacturerName": [
+      "steanlab"
+    ]
   }
 ]
