@@ -3,7 +3,7 @@ blueprint:
   description: >
     Displays 1 or 2 sensors on the 4.37" ZBee437 tag with clean rounding,
     inline secondary icon, update timestamp, dynamic threshold alert color,
-    delta hysteresis, and optional room-presence gating.
+    delta hysteresis for instant jumps, periodic slow-drift refresh, and optional presence gating.
   domain: automation
   input:
     z2m_base_topic:
@@ -97,7 +97,7 @@ blueprint:
         entity:
           domain: binary_sensor
     min_delta:
-      name: Minimum Primary Value Change (hysteresis)
+      name: Instant Jump Threshold (hysteresis for immediate change)
       default: 0.5
       selector:
         number:
@@ -159,6 +159,9 @@ triggers:
   - trigger: state
     entity_id: !input primary_sensor
     id: sensor_change
+  - trigger: time_pattern
+    minutes: "/10"
+    id: poll_tick
   - trigger: homeassistant
     event: start
     id: ha_start
@@ -179,13 +182,17 @@ conditions:
         true
       {% else %}
         {% set time_ok = this.attributes.last_triggered is none or
-           (now() - this.attributes.last_triggered).total_seconds() >= (min_mins | int(30) * 60) %}
-        {% set old_v = trigger.from_state.state | float(none) if trigger.from_state is defined and trigger.from_state else none %}
-        {% set new_v = trigger.to_state.state | float(none) if trigger.to_state is defined and trigger.to_state else none %}
-        {% if old_v is not none and new_v is not none and (delta_thr | float(0)) > 0 %}
-          {{ time_ok and ((new_v - old_v) | abs >= (delta_thr | float)) }}
-        {% else %}
+           (now() - this.attributes.last_triggered).total_seconds() >= (min_mins | int(30) * 60 - 15) %}
+        {% if trigger.id == 'poll_tick' %}
           {{ time_ok }}
+        {% else %}
+          {% set old_v = trigger.from_state.state | float(none) if trigger.from_state is defined and trigger.from_state else none %}
+          {% set new_v = trigger.to_state.state | float(none) if trigger.to_state is defined and trigger.to_state else none %}
+          {% if old_v is not none and new_v is not none and (delta_thr | float(0)) > 0 %}
+            {{ time_ok and ((new_v - old_v) | abs >= (delta_thr | float)) }}
+          {% else %}
+            {{ time_ok }}
+          {% endif %}
         {% endif %}
       {% endif %}
 

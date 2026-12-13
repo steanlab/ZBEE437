@@ -1,30 +1,17 @@
 [
   {
-    "fileName": "ZBee154-v0.3.2.zigbee",
-    "fileVersion": 22294529,
-    "fileSize": 163090,
-    "url": "https://github.com/steanlab/ZBee154/releases/download/v0.3.2/ZBee154-v0.3.2.zigbee",
+    "fileName": "ZBee154-Nebular154-v0.3.5.zigbee",
+    "fileVersion": 22491137,
+    "fileSize": 164034,
+    "url": "https://github.com/steanlab/ZBee154/releases/download/v0.3.5/ZBee154-Nebular154-v0.3.5.zigbee",
     "imageType": 33108,
     "manufacturerCode": 4417,
-    "sha512": "f01b0b47bbd8fd3450077472a59f1d1578324f28e1de01f8bb5bc74456deec945498e5b9434229b26b6fd8f1cf7c6fe812317e8909e4305b3fd7d8b253624cf2",
+    "sha512": "7ddbd6636ab5a9d9ba75e417cbfadef0af85080a9e5e2cb7df6dd657bb4591497993e974c558330cf4a21dd1f3fcd03b64684998b398cbaaf99b96d6613695c7",
     "otaHeaderString": "ZigbeeTLc OTA",
     "modelId": "ZBee154",
     "manufacturerName": [
       "steanlab"
     ]
-  },
-  {
-    "fileName": "1141-8437-59023001-ZBee437.zigbee",
-    "fileVersion": 1493315585,
-    "fileSize": 186162,
-    "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.2/1141-8437-59023001-ZBee437.zigbee",
-    "imageType": 33847,
-    "manufacturerCode": 4417,
-    "manufacturerName": [
-      "steanlab"
-    ],
-    "modelId": "ZBee437",
-    "sha512": "ea0ddbff4fcc72adeea18ef53e1fadb38ae4c0917bc324c0d40bf4c1dd2c4961b34eec250681e9e75f68467b4614bfab92ad799d5cbd1ab5ad7d96b53a778cc9"
   },
   {
     "fileName": "ZBee213-Pro-JD79656-v0.2.0.zigbee",
@@ -67,5 +54,61 @@
     "manufacturerName": [
       "steanlab"
     ]
+  },
+  {
+    "fileName": "ZBee154-Nebular154R-v0.3.5.zigbee",
+    "fileVersion": 22491137,
+    "fileSize": 164018,
+    "url": "https://github.com/steanlab/ZBee154/releases/download/v0.3.5/ZBee154-Nebular154R-v0.3.5.zigbee",
+    "imageType": 33111,
+    "manufacturerCode": 4417,
+    "sha512": "5900981ca95648ab9076a0f0ca446d7b812787e6481556668e7db81295c51a35a12ad1d67050d0339038499cdae32a733d9a9d920a76d7fcefe6ef02e6f66ff7",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee154",
+    "manufacturerName": [
+      "steanlab"
+    ]
+  },
+  {
+    "fileName": "ZBee154-PolarisPro160SQ-v0.3.5.zigbee",
+    "fileVersion": 22491137,
+    "fileSize": 164034,
+    "url": "https://github.com/steanlab/ZBee154/releases/download/v0.3.5/ZBee154-PolarisPro160SQ-v0.3.5.zigbee",
+    "imageType": 33110,
+    "manufacturerCode": 4417,
+    "sha512": "2caac3e137fff4055c0e5b0ad3db50498220b5b375323af6577b49c7554811f8153d3dad07a60a2b2eaf195be76d25e7150aaaa5ca38674881624d74be41da22",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee154",
+    "manufacturerName": [
+      "steanlab"
+    ]
+  },
+  {
+    "fileName": "ZBee154-StellarPro154R-v0.3.5.zigbee",
+    "fileVersion": 22491137,
+    "fileSize": 164018,
+    "url": "https://github.com/steanlab/ZBee154/releases/download/v0.3.5/ZBee154-StellarPro154R-v0.3.5.zigbee",
+    "imageType": 33109,
+    "manufacturerCode": 4417,
+    "sha512": "f3e37f9bb681561d3fe8be09c596cb4925a796e2fed75af738df4109a8545790751c9dabf892f34649ea234aad9aa1e27cf28618b25602e9170cd6b49bd2a050",
+    "otaHeaderString": "ZigbeeTLc OTA",
+    "modelId": "ZBee154",
+    "manufacturerName": [
+      "steanlab"
+    ]
+  },
+  {
+    "fileName": "1141-8437-59033001-ZBee437.zigbee",
+    "fileVersion": 1493381121,
+    "fileSize": 186930,
+    "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.3/1141-8437-59033001-ZBee437.zigbee",
+    "imageType": 33847,
+    "manufacturerCode": 4417,
+    "manufacturerName": [
+      "steanlab"
+    ],
+    "modelId": "ZBee437",
+    "sha512": "8442e24eff63f509f10ce23bbffd3545261f0cbef9a811dc950a1f1d7460b96a33af74a8df411d6923b9b37cde5895b83bbeb4e97fef67986d99d0c91dd12dff",
+    "otaHeaderString": "ZigbeeTLc OTA"
   }
 ]

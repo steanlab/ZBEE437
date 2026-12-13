@@ -229,7 +229,10 @@ function zbee437Panel() {
                 const presentKeys = PANEL_KEYS.filter((k) => Object.hasOwn(msg, k) && msg[k] !== undefined);
                 if (presentKeys.length > 0 && presentKeys[0] !== key) return;
 
-                const keysToSend = presentKeys.length > 0 ? presentKeys : [key];
+                const keysToSend = (presentKeys.length > 0 ? presentKeys : [key])
+                    .filter((k) => !(k === 'layout' && msg[k] === 'custom' && msg.custom_image !== undefined));
+                if (keysToSend.length === 0) return;
+
                 const activeLayout = typeof msg.layout === 'string'
                     ? msg.layout
                     : (typeof meta.state?.layout === 'string' ? meta.state.layout : 'classic');
@@ -369,16 +372,26 @@ function zbee437Panel() {
                 try {
                     for (let offset = 0; offset < payload.length; offset += IMG_CHUNK_SIZE) {
                         const chunk = payload.subarray(offset, Math.min(offset + IMG_CHUNK_SIZE, payload.length));
-                        await entity.command(PANEL_CLUSTER, 'imgData', {offset, data: Array.from(chunk)}, {timeout: 15000});
+                        let sent = false;
+                        let lastErr;
+                        for (let attempt = 0; attempt < 3 && !sent; attempt++) {
+                            try {
+                                await entity.command(PANEL_CLUSTER, 'imgData', {offset, data: Array.from(chunk)}, {timeout: 30000});
+                                sent = true;
+                            } catch (err) {
+                                lastErr = err;
+                            }
+                        }
+                        if (!sent) throw lastErr;
                     }
-                    await entity.command(PANEL_CLUSTER, 'imgEnd', {}, {timeout: 15000});
+                    await entity.command(PANEL_CLUSTER, 'imgEnd', {}, {timeout: 30000});
                 } catch (err) {
                     try { await entity.command(PANEL_CLUSTER, 'imgAbort', {}, {timeout: 5000}); } catch {}
                     throw err;
                 }
 
-                if (opts.show !== false && meta.state?.layout !== 'custom') {
-                    await entity.write(PANEL_CLUSTER, {layout: LAYOUT_BY_NAME.custom}, {timeout: 15000});
+                if (opts.show !== false) {
+                    await entity.write(PANEL_CLUSTER, {layout: LAYOUT_BY_NAME.custom}, {timeout: 30000});
                     return {state: {layout: 'custom'}};
                 }
                 return {};
