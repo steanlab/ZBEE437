@@ -100,7 +100,7 @@
   {
     "fileName": "1141-8437-59043001-ZBee437.zigbee",
     "fileVersion": 1493446657,
-    "fileSize": 187426,
+    "fileSize": 187538,
     "url": "https://github.com/steanlab/ZBEE437/releases/download/v0.9.4/1141-8437-59043001-ZBee437.zigbee",
     "imageType": 33847,
     "manufacturerCode": 4417,
@@ -108,7 +108,7 @@
       "steanlab"
     ],
     "modelId": "ZBee437",
-    "sha512": "d27bc8d16aea8845ace24dc100e436a463ddc5879948c114b028d38093c26a81a7d3db03ee6ecb960531d8538ffe284561055ee7515da9608c06267ca99d3c69",
+    "sha512": "185f9c0b92c5a6b2e594f576c5e4d17e5b6992fb4b3a3ef2679585ab067785ee39242e0a8d962499acbc3d74436b5733a05fcec0f9e95be071b346738cfa3d5e",
     "otaHeaderString": "ZigbeeTLc OTA"
   }
 ]
