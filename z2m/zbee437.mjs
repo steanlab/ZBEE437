@@ -6,7 +6,7 @@ const e = exposes.presets;
 const ea = exposes.access;
 
 const PANEL_CLUSTER = 'manuSpecificZBee437Panel';
-const SEND_OPTS = {sendWhen: 'active'};
+const SEND_OPTS = {sendPolicy: 'keep-payload'};
 const IMG_MAX_BYTES = 12032;
 const IMG_CHUNK_SIZE = 52;
 
@@ -368,7 +368,7 @@ function zbee437Panel() {
                 }
 
                 const checksum = crc32(payload);
-                await entity.command(PANEL_CLUSTER, 'imgBegin', {length: payload.length, crc32: checksum, format}, {sendWhen: 'active', timeout: 30000});
+                await entity.command(PANEL_CLUSTER, 'imgBegin', {length: payload.length, crc32: checksum, format}, {sendPolicy: 'keep-payload', timeout: 30000});
                 try {
                     for (let offset = 0; offset < payload.length; offset += IMG_CHUNK_SIZE) {
                         const chunk = payload.subarray(offset, Math.min(offset + IMG_CHUNK_SIZE, payload.length));
@@ -376,7 +376,7 @@ function zbee437Panel() {
                         let lastErr;
                         for (let attempt = 0; attempt < 3 && !sent; attempt++) {
                             try {
-                                await entity.command(PANEL_CLUSTER, 'imgData', {offset, data: Array.from(chunk)}, {timeout: 30000});
+                                await entity.command(PANEL_CLUSTER, 'imgData', {offset, data: Array.from(chunk)}, {sendPolicy: 'keep-payload', timeout: 30000});
                                 sent = true;
                             } catch (err) {
                                 lastErr = err;
@@ -384,14 +384,14 @@ function zbee437Panel() {
                         }
                         if (!sent) throw lastErr;
                     }
-                    await entity.command(PANEL_CLUSTER, 'imgEnd', {}, {timeout: 30000});
+                    await entity.command(PANEL_CLUSTER, 'imgEnd', {}, {sendPolicy: 'keep-payload', timeout: 30000});
                 } catch (err) {
                     try { await entity.command(PANEL_CLUSTER, 'imgAbort', {}, {timeout: 5000}); } catch {}
                     throw err;
                 }
 
                 if (opts.show !== false) {
-                    await entity.write(PANEL_CLUSTER, {layout: LAYOUT_BY_NAME.custom}, {timeout: 30000});
+                    await entity.write(PANEL_CLUSTER, {layout: LAYOUT_BY_NAME.custom}, {sendPolicy: 'keep-payload', timeout: 30000});
                     return {state: {layout: 'custom'}};
                 }
                 return {};
