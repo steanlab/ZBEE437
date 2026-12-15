@@ -1,5 +1,14 @@
 # ZBee437
 
+[![Release](https://img.shields.io/github/v/release/steanlab/ZBEE437)](https://github.com/steanlab/ZBEE437/releases)
+[![License](https://img.shields.io/github/license/steanlab/ZBEE437)](LICENSE)
+![Zigbee](https://img.shields.io/badge/Zigbee-3.0-EB0443?logo=zigbee&logoColor=white)
+![Z2M](https://img.shields.io/badge/Zigbee2MQTT-converter-blue)
+![HA](https://img.shields.io/badge/Home%20Assistant-blueprints-18BCF2?logo=homeassistant&logoColor=white)
+![Tag](https://img.shields.io/badge/Hanshow-Nebular%20Pro%20437Q--N-lightgrey)
+![Display](https://img.shields.io/badge/Display-4.37%22%20516x368%20BWRY-lightgrey)
+![SoC](https://img.shields.io/badge/SoC-Telink%20TLSR8258-orange)
+
 Native **Zigbee 3.0** firmware distribution, RP2040 flashing tools, Zigbee2MQTT converter, Home Assistant blueprints, and OTA feed for the **Hanshow Nebular Pro 437Q-N** (4.37-inch four-color BWRY e-paper ESL, Telink TLSR8258).
 
 > **Project links & ZBee family:** [Hackaday.io](https://hackaday.io/project/207589-zbee437-437-4-color-e-ink-displays-on-zigbee) | [GitHub Releases](https://github.com/steanlab/ZBEE437/releases) | [Web Backup Tool](https://steanlab.github.io/ZBEE437/) | [ZBee154 (1.54" / 1.60")](https://github.com/steanlab/ZBee154) | [ZBee213 (2.13")](https://github.com/steanlab/ZBee213)
